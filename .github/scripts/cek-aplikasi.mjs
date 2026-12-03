@@ -165,14 +165,28 @@ async function uji(nama, opsi = {}) {
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
+  await page.addInitScript(() => {
+    window.__csp = [];
+    document.addEventListener('securitypolicyviolation', (ev) => {
+      window.__csp.push(ev.violatedDirective + ': ' + (ev.blockedURI || ev.sourceFile || 'inline'));
+    });
+  });
   await page.route(/script\.google(usercontent)?\.com/, (r) => {
-    const url = r.request().url();
+    const req = r.request();
+    const url = req.url();
     if (url.includes('action=logError')) {
-      errors.push('pengaman.js mengirim error: ' + (r.request().postData() || '').slice(0, 300));
+      errors.push('pengaman.js mengirim error: ' + (req.postData() || '').slice(0, 300));
     }
     const u = new URL(url);
-    const act = u.searchParams.get('action') || '';
-    const out = jawab ? jawab(act, r.request()) : { error: 'uji otomatis' };
+    if (appJs.includes('postBaca') && (u.searchParams.has('pin') || u.searchParams.has('kode'))) {
+      errors.push('kredensial NRP/kode bocor ke URL query: ' + url.slice(0, 120));
+    }
+    let bodyObj = null;
+    if (req.method() === 'POST') {
+      try { bodyObj = JSON.parse(req.postData() || 'null'); } catch (e) { bodyObj = null; }
+    }
+    const act = u.searchParams.get('action') || (bodyObj && bodyObj.action) || '';
+    const out = jawab ? jawab(act, req, bodyObj) : { error: 'uji otomatis' };
     return r.fulfill({ contentType: 'application/json', body: JSON.stringify(out) });
   });
   await page.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
@@ -194,10 +208,12 @@ async function uji(nama, opsi = {}) {
     gagal: !!document.getElementById('cwGagal'),
     login: !document.getElementById('login').hidden,
     app: !document.getElementById('app').hidden,
+    csp: window.__csp || [],
     log: window.CW_PENGAMAN ? window.CW_PENGAMAN.log() : 'pengaman.js tidak termuat'
   }));
 
   if (errors.length) salah(nama + ': error JavaScript: ' + errors.join(' | '));
+  else if (hasil.csp.length) salah(nama + ': pelanggaran CSP: ' + hasil.csp.join(' | '));
   else if (ekstraGagal) salah(nama + ': ' + ekstraGagal);
   else if (hasil.gagal) salah(nama + ': layar "Aplikasi gagal dibuka" muncul: ' + JSON.stringify(hasil.log));
   else if (typeof hasil.log === 'string' && html.includes('pengaman.js')) salah(nama + ': ' + hasil.log);
@@ -337,8 +353,8 @@ await uji('Antrean offline & migrasi IndexedDB', {
       body: { idKirim: 'uji-idb-1', action: 'lapor', tahap: 'datang', foto: 'data:image/webp;base64,UklGRh4AAABXRUJQVlA4TBEAAAAvAAAAAAfQ//73v/+BiOh/AAA=' }
     }]));
   },
-  jawab: (act, req) => {
-    if (req.method() === 'POST') return { error: 'Server sedang sibuk' };
+  jawab: (act) => {
+    if (act === 'lapor' || act === 'ceklok') return { error: 'Server sedang sibuk' };
     if (act === 'jam') return { serverMs: Date.now(), jamTanda: Date.now() + '.0123456789abcdef01234567', now: 375 };
     if (act === 'nilai') return NILAI_MOCK;
     return Object.assign(dataDasar(), {

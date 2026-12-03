@@ -1,6 +1,9 @@
 (function () {
   const API = window.CW_CONFIG.API_URL;
   const $ = (id) => document.getElementById(id);
+  // aktifkan CSS font Google tanpa atribut onload inline (agar CSP script-src 'self' ketat tanpa unsafe-inline)
+  const fontCss = $('fontCss');
+  if (fontCss) fontCss.media = 'all';
   const HARI = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
   const BULAN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli',
     'Agustus', 'September', 'Oktober', 'November', 'Desember'];
@@ -279,6 +282,17 @@
     return out;
   }
 
+  // pembacaan data lewat POST body text/plain: NRP & kode admin tidak lagi masuk URL / riwayat browser
+  async function postBaca(action, ekstra) {
+    if (!sahHp(HP_ID)) await hpSiap;
+    const body = Object.assign({ hp: HP_ID, pin, action }, kode ? { kode } : null, ekstra || null);
+    return fetchJson(API, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(body)
+    }, FETCH_TIMEOUT_MS);
+  }
+
   // kirim laporan yang tertunda satu per satu, berurutan (Datang sebelum Selesai)
   async function kirimAntre() {
     await antreSiap;
@@ -347,8 +361,7 @@
     if (mode === 'nilai') renderNilai();
     const pinMuat = pin;
     try {
-      if (!sahHp(HP_ID)) await hpSiap;
-      const v = await fetchJson(API + '?hp=' + encodeURIComponent(HP_ID) + '&pin=' + encodeURIComponent(pin) + (kode ? '&kode=' + encodeURIComponent(kode) : '') + '&action=nilai');
+      const v = await postBaca('nilai');
       if (pinMuat !== pin) return;   // sudah keluar / ganti NRP selagi memuat
       nilai = v;
       if (!v.error) { nilaiAt = Date.now(); store('cw_nilai_d', JSON.stringify({ pin, at: nilaiAt, v })); }
@@ -510,8 +523,7 @@
     if (mode === 'rekapInt') renderRekapInt();
     const pinMuat = pin;
     try {
-      if (!sahHp(HP_ID)) await hpSiap;
-      const v = await fetchJson(API + '?hp=' + encodeURIComponent(HP_ID) + '&pin=' + encodeURIComponent(pin) + (kode ? '&kode=' + encodeURIComponent(kode) : '') + '&action=rekap');
+      const v = await postBaca('rekap');
       if (pinMuat !== pin) return;   // sudah keluar / ganti NRP selagi memuat
       rekap = v;
       if (!v.error) { rekapAt = Date.now(); store('cw_rekap_d', JSON.stringify({ pin, at: rekapAt, v })); }
@@ -748,8 +760,7 @@
     if (mode === 'pembinaan') renderPembinaan();
     const pinMuat = pin;
     try {
-      if (!sahHp(HP_ID)) await hpSiap;
-      const v = await fetchJson(API + '?hp=' + encodeURIComponent(HP_ID) + '&pin=' + encodeURIComponent(pin) + (kode ? '&kode=' + encodeURIComponent(kode) : '') + '&action=pembinaan');
+      const v = await postBaca('pembinaan');
       if (pinMuat !== pin) return;
       pemb = v;
       if (!v.error) { pembAt = Date.now(); store('cw_pembinaan_d', JSON.stringify({ pin, at: pembAt, v })); }
@@ -872,8 +883,7 @@
     if (mode === 'pantauan') renderPantauan();
     const pinMuat = pin;
     try {
-      if (!sahHp(HP_ID)) await hpSiap;
-      const v = await fetchJson(API + '?hp=' + encodeURIComponent(HP_ID) + '&pin=' + encodeURIComponent(pin) + (kode ? '&kode=' + encodeURIComponent(kode) : '') + '&action=pantauan');
+      const v = await postBaca('pantauan');
       if (pinMuat !== pin) return;
       pant = v;
       if (!v.error) { pantAt = Date.now(); store('cw_pantauan_d', JSON.stringify({ pin, at: pantAt, v })); }
@@ -1119,10 +1129,7 @@
   });
 
   async function fetchData(day) {
-    if (!sahHp(HP_ID)) await hpSiap;
-    const url = API + '?hp=' + encodeURIComponent(HP_ID) + '&pin=' + encodeURIComponent(pin) + (kode ? '&kode=' + encodeURIComponent(kode) : '') +
-      (day ? '&day=' + day : '');
-    return fetchJson(url);
+    return postBaca('data', day ? { day } : null);
   }
 
   function dirtyCount() { return Object.keys(edits).length + Object.keys(noteEdits).length; }

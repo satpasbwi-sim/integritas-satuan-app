@@ -30,7 +30,13 @@ Tidak berisi kata sandi atau kode rahasia.
 | Aplikasi (GitHub Pages) | Commit `76fba4d`, cache service worker `cw-pagi-v39`. | GitHub |
 
 ## BELUM DIKERJAKAN / BELUM DIUJI
-- 3 Des 2026: **Paket 1, Paket 2, dan Paket 3 diterapkan dan AKTIF** (aplikasi PWA `sw v75` + CI Playwright 7 skenario; server Apps Script **Versi 73** terpasang lewat `clasp` + pemicu `kabarErrorAplikasi` aktif; `/exec?action=jam`, `/exec?pin=00000001`, dan `POST /exec?action=logError` terverifikasi sehat).
+- 3 Des 2026: **Paket 1–4 diterapkan dan AKTIF** (aplikasi PWA `sw v76` + strict CSP + POST auth + CI Playwright 7 skenario; server Apps Script **Versi 74** terpasang lewat `clasp` + pemicu `kabarErrorAplikasi` aktif; `/exec` terverifikasi sehat).
+  - **Paket 4 (Keamanan & Performa PWA + Server Versi 74, `cw-pagi-v76`):**
+    - `Kode.gs` (Versi 74, cadangan `apps-script/cadangan-sebelum-paket-4/`): ekstrak `layaniBaca_()` agar pembacaan `data`/`nilai`/`rekap`/`pembinaan`/`pantauan` dilayani lewat `POST` body (`text/plain`), tetap kompatibel mundur dengan `doGet` untuk cache HP lama.
+    - `web/app.js`: migrasi seluruh pembacaan terautentikasi (`fetchData`, `muatNilai`, `muatRekap`, `muatPembinaan`, `muatPantauan`) ke `postBaca()` (`POST` body) sehingga NRP & kode admin tidak pernah muncul di URL / riwayat browser; aktivasi `#fontCss` tanpa `onload` inline.
+    - `web/index.html`: tambah `<meta http-equiv="Content-Security-Policy">` ketat (`script-src 'self'` tanpa `unsafe-inline`), hapus handler inline `onload`, tambah dimensi eksplisit `width`/`height` pada logo & ikon instal (cegah CLS).
+    - `web/sw.js` (`cw-pagi-v76`): tambah cache Google Fonts (`cw-fonts`: Cache-First `.woff2` `fonts.gstatic.com`, Stale-While-Revalidate CSS `fonts.googleapis.com`).
+    - `.github/scripts/cek-aplikasi.mjs`: dukung mock `GET` + `POST` body, gagal otomatis bila ada pelanggaran CSP (`securitypolicyviolation`) atau `pin=`/`kode=` bocor ke URL query.
   - **Paket 3 (Antrean IndexedDB + Uji CI Playwright, `cw-pagi-v75`):**
     - `web/app.js`: antrean foto offline dipindah ke IndexedDB (`cw-antre`, store `items`) agar bebas batas kuota 5 MB `localStorage`, lengkap dengan migrasi otomatis dari `cw_antre` lama, cermin memori sinkron untuk render, pembersihan antrean hari kemarin di IndexedDB, serta fallback aman ke `localStorage` bila IndexedDB diblokir. Cache `web/sw.js` dinaikkan ke `cw-pagi-v75`.
     - `.github/scripts/cek-aplikasi.mjs`: diperluas menjadi 7 skenario Playwright (validasi ikon & shortcuts `manifest.json`, login kosong + toggle NRP, server error tiruan, Anggota Satpas Polri 3 tab, PHL khusus Ceklok, Pengawas dalam mode gelap 3 tab + sub-bagian Pantauan, Admin Rekap + WA, serta migrasi antrean `localStorage` → IndexedDB `cw-antre`), tetap kompatibel untuk rollback ke commit lama.
