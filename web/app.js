@@ -78,20 +78,144 @@
     } catch (e) { return null; }
   }
 
-  // ---------- antrean kirim: laporan disimpan di HP SEBELUM dikirim, dihapus setelah server menjawab ----------
+  // ---------- antrean kirim: disimpan di IndexedDB ('cw-antre', kapasitas besar untuk foto) ----------
   // Sinyal putus / aplikasi tertutup saat mengirim: laporan terkirim otomatis saat aplikasi dibuka lagi.
-  // Server memakai jam lapor asli (waktuMs) dan idKirim agar laporan yang sama tidak tercatat dua kali.
+  // Data lama di localStorage ('cw_antre') otomatis dipindahkan ke IndexedDB; bila IndexedDB tidak tersedia,
+  // jatuh ke localStorage seperti sebelumnya.
   const ANTRE = 'cw_antre';
+  const ANTRE_DB = 'cw-antre';
+  const ANTRE_STORE = 'items';
   let mengirimAntre = false;
   let pesanAntre = '';   // laporan tertunda yang ditolak server (mis. terlambat), ditampilkan sampai ditutup
-  function bacaAntre() { try { return JSON.parse(load(ANTRE) || '[]'); } catch (e) { return []; } }
-  function tulisAntre(q) {
+  let antreSeq = Date.now();
+  let antreDb = null;
+  function bacaAntreLs() {
+    try {
+      const q = JSON.parse(load(ANTRE) || '[]');
+      return Array.isArray(q) ? q.filter((x) => x && x.body && x.body.idKirim) : [];
+    } catch (e) { return []; }
+  }
+  function tulisAntreLs(q) {
     try { if (q.length) localStorage.setItem(ANTRE, JSON.stringify(q)); else localStorage.removeItem(ANTRE); return true; }
     catch (e) { return false; }   // memori browser penuh: laporan tetap dikirim, hanya tidak tersimpan
   }
+  // cermin di memori agar fungsi tampilan (laporOf, ckHari, antreHtml) tetap sinkron
+  let antreCache = bacaAntreLs();
+  function bacaAntre() { return antreCache; }
+  function idbAntreBuka() {
+    return new Promise((selesai) => {
+      if (antreDb) return selesai(antreDb);
+      if (typeof indexedDB === 'undefined') return selesai(null);
+      try {
+        const req = indexedDB.open(ANTRE_DB, 1);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains(ANTRE_STORE)) db.createObjectStore(ANTRE_STORE, { keyPath: 'id' });
+        };
+        req.onerror = () => selesai(null);
+        req.onsuccess = () => {
+          antreDb = req.result;
+          antreDb.onclose = () => { antreDb = null; };
+          selesai(antreDb);
+        };
+      } catch (e) { selesai(null); }
+    });
+  }
+  function idbAntreBacaSemua(db) {
+    return new Promise((selesai) => {
+      try {
+        const tx = db.transaction(ANTRE_STORE, 'readonly'), st = tx.objectStore(ANTRE_STORE);
+        const r = st.getAll();
+        r.onsuccess = () => selesai((r.result || []).sort((a, b) => (a.seq || 0) - (b.seq || 0)));
+        r.onerror = () => selesai(null);
+      } catch (e) { selesai(null); }
+    });
+  }
+  function idbAntreSimpanItem(db, rec) {
+    return new Promise((selesai) => {
+      try {
+        const tx = db.transaction(ANTRE_STORE, 'readwrite');
+        tx.objectStore(ANTRE_STORE).put(rec);
+        tx.oncomplete = () => selesai(true);
+        tx.onerror = () => selesai(false);
+        tx.onabort = () => selesai(false);
+      } catch (e) { selesai(false); }
+    });
+  }
+  function idbAntreHapusIds(db, ids) {
+    return new Promise((selesai) => {
+      if (!ids.length) return selesai(true);
+      try {
+        const tx = db.transaction(ANTRE_STORE, 'readwrite'), st = tx.objectStore(ANTRE_STORE);
+        ids.forEach((id) => st.delete(id));
+        tx.oncomplete = () => selesai(true);
+        tx.onerror = () => selesai(false);
+        tx.onabort = () => selesai(false);
+      } catch (e) { selesai(false); }
+    });
+  }
+  // pulihkan antrean dari IndexedDB & migrasikan sisa antrean lama dari localStorage
+  const antreSiap = (async function () {
+    const db = await idbAntreBuka();
+    if (!db) return antreCache;
+    const dariDb = await idbAntreBacaSemua(db);
+    if (!dariDb) return antreCache;
+    const ls = bacaAntreLs();
+    const peta = new Map();
+    dariDb.forEach((x) => { if (x && x.body && x.body.idKirim) peta.set(x.body.idKirim, x); });
+    const baruKeDb = [];
+    ls.concat(antreCache).forEach((x) => {
+      if (!x || !x.body || !x.body.idKirim || peta.has(x.body.idKirim)) return;
+      const rec = Object.assign({ id: x.body.idKirim, seq: ++antreSeq }, x);
+      peta.set(rec.id, rec);
+      baruKeDb.push(rec);
+    });
+    let migrasiOk = true;
+    for (const rec of baruKeDb) {
+      if (!(await idbAntreSimpanItem(db, rec))) migrasiOk = false;
+    }
+    if (ls.length && migrasiOk) {
+      try { localStorage.removeItem(ANTRE); } catch (e) { /* abaikan */ }
+    }
+    antreCache = [...peta.values()].sort((a, b) => (a.seq || 0) - (b.seq || 0));
+    if (antreCache.length) segarkanLapor();
+    return antreCache;
+  })();
+
+  // simpan 1 laporan baru ke antrean sebelum dikirim (IndexedDB utama, fallback localStorage)
+  async function tambahAntre(item) {
+    await antreSiap;
+    const rec = Object.assign({ id: item.body.idKirim, seq: ++antreSeq }, item);
+    const db = await idbAntreBuka();
+    if (db && (await idbAntreSimpanItem(db, rec))) {
+      antreCache = antreCache.filter((x) => x.body.idKirim !== rec.id).concat([rec]);
+      return true;
+    }
+    const baru = antreCache.filter((x) => x.body.idKirim !== rec.id).concat([rec]);
+    if (tulisAntreLs(baru)) {
+      antreCache = baru;
+      return true;
+    }
+    return false;
+  }
   // antrean milik NRP ini untuk hari ini (laporan hari lain tidak bisa dikirim lagi)
-  function antreSaya() { return bacaAntre().filter((x) => x.pin === pin && x.tgl === tglLokal()); }
-  function buangAntre(id) { tulisAntre(bacaAntre().filter((x) => x.body.idKirim !== id)); }
+  function antreSaya() { return antreCache.filter((x) => x.pin === pin && x.tgl === tglLokal()); }
+  async function buangAntre(id) {
+    antreCache = antreCache.filter((x) => x.body.idKirim !== id);
+    const db = await idbAntreBuka();
+    if (db) await idbAntreHapusIds(db, [id]);
+    if (load(ANTRE)) tulisAntreLs(bacaAntreLs().filter((x) => x.body.idKirim !== id));
+  }
+  async function bersihkanAntreLama() {
+    await antreSiap;
+    const hari = tglLokal();
+    const lama = antreCache.filter((x) => x.tgl !== hari).map((x) => x.body.idKirim);
+    if (!lama.length) return;
+    antreCache = antreCache.filter((x) => x.tgl === hari);
+    const db = await idbAntreBuka();
+    if (db) await idbAntreHapusIds(db, lama);
+    if (load(ANTRE)) tulisAntreLs(bacaAntreLs().filter((x) => x.tgl === hari));
+  }
 
   // jawaban server yang berarti "coba lagi nanti", bukan laporan ditolak
   function errSementara(msg) { return /sibuk|Service invoked too many times|timed out/i.test(msg); }
@@ -157,6 +281,7 @@
 
   // kirim laporan yang tertunda satu per satu, berurutan (Datang sebelum Selesai)
   async function kirimAntre() {
+    await antreSiap;
     if (mengirimAntre || sending || !pin || !navigator.onLine || !antreSaya().length) return;
     mengirimAntre = true;
     segarkanLapor();
@@ -166,7 +291,7 @@
       for (let x = antreSaya()[0]; x; x = antreSaya()[0]) {
         const out = await postLapor(x.body);
         if (out.putus) break;
-        buangAntre(x.body.idKirim);
+        await buangAntre(x.body.idKirim);
         if (out.error) { ditolak++; pesanAntre = 'Laporan ' + x.jam + ' yang tertunda ditolak server: ' + out.error; }
         else terkirim++;
       }
@@ -1415,8 +1540,10 @@
   function adaAntre() { return !!data && antreSaya().length > 0; }
   function antreHtml() {
     let h = '';
-    if (adaAntre()) {
-      h += '<div class="step"><div class="gps out"><b>⏳ Laporan tersimpan di HP, belum terkirim</b>' +
+    const qSaya = data ? antreSaya() : [];
+    if (qSaya.length) {
+      const label = qSaya.length > 1 ? qSaya.length + ' laporan' : 'Laporan';
+      h += '<div class="step"><div class="gps out"><b>⏳ ' + label + ' tersimpan di HP, belum terkirim</b>' +
         (mengirimAntre ? 'Sedang mengirim…' : 'Akan terkirim otomatis saat ada sinyal. Jangan hapus data browser.') +
         '<div class="mini"><button data-a="kirimAntre"' + (mengirimAntre ? ' disabled' : '') + '>⟳ Kirim sekarang</button></div></div></div>';
     }
@@ -2283,8 +2410,7 @@
     if (!data || !dataTgl || dataTgl === tglLokal() || !navigator.onLine || dirtyCount() || sending || memuat) return false;
     if (!paksa && Date.now() - reloadHariAt < 120000) return false;
     reloadHariAt = Date.now();
-    const qLama = bacaAntre();
-    if (qLama.some((x) => x.tgl !== tglLokal())) tulisAntre(qLama.filter((x) => x.tgl === tglLokal()));
+    bersihkanAntreLama();
     bersihkanLuarLama();
     ulangCW = false; ulangCk = false;
     reload();
@@ -2325,9 +2451,10 @@
         waktuMs: Math.round(serverNowMs() || Date.now()),   // jam lapor asli, dipakai server bila terkirim tertunda
         jam: infoJam(), gps: pakaiLokasi ? infoGps() : null
       };
-      // simpan di HP dulu: bila sinyal putus atau aplikasi tertutup, laporan tidak hilang
+      // simpan di HP dulu (IndexedDB): bila sinyal putus atau aplikasi tertutup, laporan tidak hilang
+      await antreSiap;
       const sebelumnya = antreSaya().length;
-      const tersimpan = tulisAntre(bacaAntre().concat([{ pin, tgl: tglLokal(), tahap, jam: jamTeks(menitSekarang()), body }]));
+      const tersimpan = await tambahAntre({ pin, tgl: tglLokal(), tahap, jam: jamTeks(menitSekarang()), body });
       const kosongkanDraft = () => {
         const lat = draft.lat, lng = draft.lng, acc = draft.acc, posAt = draft.posAt;
         draft = newDraft();
@@ -2351,7 +2478,7 @@
         toast('Sinyal putus — laporan disimpan di HP dan terkirim otomatis saat ada sinyal');
         return;
       }
-      buangAntre(body.idKirim);
+      await buangAntre(body.idKirim);
       if (out.error) throw new Error(out.error);
       if (out.jam === undefined) throw new Error('Code.gs belum diperbarui untuk fitur Lapor');
       // hasil langsung dicatat di data HP: layar tidak sempat balik ke form lama saat reload berjalan di belakang
@@ -2574,9 +2701,10 @@
         waktuMs: Math.round(serverNowMs() || Date.now()),
         jam: infoJam(), gps: pakaiLokasi ? infoGps() : null
       };
-      // sama dengan Lapor: disimpan di HP dulu, terkirim otomatis bila sinyal putus
+      // sama dengan Lapor: disimpan di HP dulu (IndexedDB), terkirim otomatis bila sinyal putus
+      await antreSiap;
       const sebelumnya = antreSaya().length;
-      const tersimpan = tulisAntre(bacaAntre().concat([{ pin, tgl: tglLokal(), jenis: 'ceklok', tahap, jam: jamTeks(menitSekarang()), body }]));
+      const tersimpan = await tambahAntre({ pin, tgl: tglLokal(), jenis: 'ceklok', tahap, jam: jamTeks(menitSekarang()), body });
       const kosongkan = () => {
         const lat = draft.lat, lng = draft.lng, acc = draft.acc, posAt = draft.posAt;
         draft = newDraft();
@@ -2600,7 +2728,7 @@
         toast('Sinyal putus — ceklok disimpan di HP dan terkirim otomatis saat ada sinyal');
         return;
       }
-      buangAntre(body.idKirim);
+      await buangAntre(body.idKirim);
       if (out.error) throw new Error(out.error);
       if (out.jam === undefined) throw new Error('Code.gs belum diperbarui untuk Ceklok Satpas');
       // hasil langsung dicatat di data HP: kartu selesai tampil tanpa menunggu muat ulang seluruh data
@@ -3153,8 +3281,7 @@
     bacaCachePembinaan();
     bacaCachePantauan();
     // laporan tertunda dari hari lain tidak bisa dikirim lagi (server menolak): buang agar memori HP tidak penuh foto
-    const antreLama = bacaAntre();
-    if (antreLama.some((x) => x.tgl !== tglLokal())) tulisAntre(antreLama.filter((x) => x.tgl === tglLokal()));
+    bersihkanAntreLama();
     bersihkanLuarLama();
     const pilihAwal = tabShortcut || load('cw_mode');
     tabShortcut = '';
@@ -3171,7 +3298,7 @@
     if (!c || !c.pengawas) sinkronJam();
     // ID HP dipulihkan dulu (IndexedDB / Cache Storage) sebelum permintaan pertama ke server; bila ID di localStorage
     // sudah sah, hpSiap tidak mengubahnya (hanya menulis cadangan), jadi data langsung dimuat tanpa menunggu
-    (sahHp(HP_ID) ? reload() : hpSiap.then(() => reload())).then(() => { kirimAntre(); kirimLuar(); });
+    (sahHp(HP_ID) ? reload() : hpSiap.then(() => reload())).then(() => antreSiap).then(() => { kirimAntre(); kirimLuar(); });
   }
 
   if (pin) mulai(); else showLogin();

@@ -1,7 +1,7 @@
 // Service worker: membuat aplikasi bisa dipasang di HP.
 // Network-first dengan batas tunggu 3 detik agar sinyal macet (lie-fi) langsung jatuh ke cache;
 // respons 5xx juga jatuh ke cache. Permintaan ke Apps Script (domain lain) tidak disentuh.
-const CACHE = 'cw-pagi-v74';
+const CACHE = 'cw-pagi-v75';
 const SHELL = ['./', 'index.html', 'pengaman.js', 'app.js', 'style.css', 'config.js', 'manifest.json', 'logo.png', 'icon-192.png', 'favicon.png', 'apple-touch-icon.png'];
 const NET_TIMEOUT_MS = 3000;
 
