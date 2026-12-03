@@ -96,13 +96,60 @@
   // jawaban server yang berarti "coba lagi nanti", bukan laporan ditolak
   function errSementara(msg) { return /sibuk|Service invoked too many times|timed out/i.test(msg); }
 
-  async function postLapor(body) {
-    let res, out;
+  const FETCH_TIMEOUT_MS = 20000;
+  const POST_TIMEOUT_MS = 25000;
+  const JAM_TIMEOUT_MS = 8000;
+
+  async function fetchJson(url, opts, timeoutMs) {
+    const ms = timeoutMs || FETCH_TIMEOUT_MS;
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), ms) : null;
     try {
-      res = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ hp: HP_ID }, body)) });
-      out = await res.json();
+      const res = await fetch(url, ctrl ? Object.assign({}, opts, { signal: ctrl.signal }) : opts);
+      if (!res.ok) throw new Error('Server sedang sibuk (HTTP ' + res.status + ')');
+      const teks = await res.text();
+      try { return JSON.parse(teks); } catch (e) { throw new Error('Jawaban server tidak sesuai. Coba lagi sebentar.'); }
+    } catch (err) {
+      if (err && err.name === 'AbortError') throw new Error('Koneksi lambat (waktu habis). Periksa sinyal internet.');
+      throw err;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
+  // dukung tombol Back (Android) dan tombol Esc untuk menutup overlay / modal tanpa keluar dari aplikasi
+  function ikatTutupOverlay(tutup) {
+    const id = 'ov-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6);
+    let aktif = true;
+    const onKey = (e) => { if (e.key === 'Escape' && aktif) lepas(true); };
+    const onPop = () => { if (aktif) lepas(false); };
+    function lepas(dariUi) {
+      if (!aktif) return;
+      aktif = false;
+      document.removeEventListener('keydown', onKey);
+      window.removeEventListener('popstate', onPop);
+      if (dariUi) {
+        try { if (history.state && history.state.cwOverlay === id) history.back(); } catch (e) { /* abaikan */ }
+      }
+      tutup();
+    }
+    document.addEventListener('keydown', onKey);
+    window.addEventListener('popstate', onPop);
+    try { history.pushState({ cwOverlay: id }, ''); } catch (e) { /* abaikan */ }
+    return () => lepas(true);
+  }
+
+  async function postLapor(body) {
+    if (!sahHp(HP_ID)) await hpSiap;
+    let out;
+    try {
+      out = await fetchJson(API, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(Object.assign({ hp: HP_ID }, body))
+      }, POST_TIMEOUT_MS);
     } catch (e) {
-      return { putus: true };   // tidak ada sinyal, atau server tidak menjawab dengan benar
+      return { putus: true };   // tidak ada sinyal, timeout, atau server tidak menjawab dengan benar
     }
     if (out.error && errSementara(out.error)) return { putus: true, error: out.error };
     return out;
@@ -175,8 +222,8 @@
     if (mode === 'nilai') renderNilai();
     const pinMuat = pin;
     try {
-      const res = await fetch(API + '?hp=' + encodeURIComponent(HP_ID) + '&pin=' + encodeURIComponent(pin) + (kode ? '&kode=' + encodeURIComponent(kode) : '') + '&action=nilai');
-      const v = await res.json();
+      if (!sahHp(HP_ID)) await hpSiap;
+      const v = await fetchJson(API + '?hp=' + encodeURIComponent(HP_ID) + '&pin=' + encodeURIComponent(pin) + (kode ? '&kode=' + encodeURIComponent(kode) : '') + '&action=nilai');
       if (pinMuat !== pin) return;   // sudah keluar / ganti NRP selagi memuat
       nilai = v;
       if (!v.error) { nilaiAt = Date.now(); store('cw_nilai_d', JSON.stringify({ pin, at: nilaiAt, v })); }
@@ -270,7 +317,7 @@
             '<p class="foot-nilai">Bila skor sama, peringkat ditentukan oleh ' + (nilaiJenis === 'harian' ? '' : 'jumlah hari sempurna, hari beruntun, lalu ') +
             'kedatangan lebih awal dari batas.</p>' : '') + '<h3>Rincian</h3>' + unsur + catatan +
           '<p class="foot-nilai">' + (n.sementara ? 'Nilai hari ini masih sementara; final setelah verifikasi esok pagi. ' : '') +
-          'Dinilai s.d. ' + tglPendek(n.sampai) + ' · diperbarui ' + esc(n.diperbarui) + '</p>';
+          'Dinilai s.d. ' + esc(tglPendek(n.sampai)) + ' · diperbarui ' + esc(n.diperbarui) + '</p>';
       }
       if (ada.length < 3) isi += '<p class="foot-nilai">Nilai mingguan dan bulanan muncul setelah rekapnya final ' +
         '(mingguan: Minggu pukul ±00.00, sesudah Senin–Sabtu selesai; bulanan: sesudah akhir bulan).</p>';
@@ -338,8 +385,8 @@
     if (mode === 'rekapInt') renderRekapInt();
     const pinMuat = pin;
     try {
-      const res = await fetch(API + '?hp=' + encodeURIComponent(HP_ID) + '&pin=' + encodeURIComponent(pin) + (kode ? '&kode=' + encodeURIComponent(kode) : '') + '&action=rekap');
-      const v = await res.json();
+      if (!sahHp(HP_ID)) await hpSiap;
+      const v = await fetchJson(API + '?hp=' + encodeURIComponent(HP_ID) + '&pin=' + encodeURIComponent(pin) + (kode ? '&kode=' + encodeURIComponent(kode) : '') + '&action=rekap');
       if (pinMuat !== pin) return;   // sudah keluar / ganti NRP selagi memuat
       rekap = v;
       if (!v.error) { rekapAt = Date.now(); store('cw_rekap_d', JSON.stringify({ pin, at: rekapAt, v })); }
@@ -513,17 +560,24 @@
     el.innerHTML = '<div class="card ios-card kartu-teladan"><h2>★ Apresiasi Teladan</h2><p class="sub">Membuat kartu…</p>' +
       '<div class="actions kt-aksi"><button class="btn" data-k="tutup">Tutup</button></div></div>';
     document.body.appendChild(el);
-    const tutup = () => { el.remove(); if (url) URL.revokeObjectURL(url); };
-    let url = '';
+    const tutup = ikatTutupOverlay(() => { el.remove(); if (url) URL.revokeObjectURL(url); });
+    let url = '', blob = null;
     el.addEventListener('click', async (e) => {
       if (e.target === el) return tutup();
       const b = e.target.closest('[data-k]');
       if (!b) return;
       if (b.dataset.k === 'tutup') return tutup();
       if (b.dataset.k === 'salin') {
-        try { await navigator.clipboard.writeText(teks); toast('✓ Teks disalin'); } catch (x) { toast('Tidak bisa menyalin otomatis'); }
+        try {
+          await navigator.clipboard.writeText(teks);
+          toast('✓ Teks disalin');
+        } catch (x) {
+          const ta = el.querySelector('textarea');
+          if (ta) { ta.select(); try { document.execCommand('copy'); toast('✓ Teks disalin'); return; } catch (y) { /* gagal */ } }
+          toast('Tidak bisa menyalin otomatis');
+        }
       }
-      if (b.dataset.k === 'bagikan') {
+      if (b.dataset.k === 'bagikan' && blob && url) {
         const file = new File([blob], 'teladan.png', { type: 'image/png' });
         if (navigator.canShare && navigator.canShare({ files: [file] })) {
           try { await navigator.share({ files: [file], text: teks }); } catch (x) { /* dibatalkan */ }
@@ -533,13 +587,21 @@
         }
       }
     });
-    const blob = await kartuTeladan(t);
+    blob = await kartuTeladan(t);
     if (!el.isConnected) return;
+    if (!blob) {
+      el.querySelector('.kartu-teladan').innerHTML = '<h2>★ Apresiasi Teladan</h2>' +
+        '<p class="sub">Gambar kartu tidak bisa dibuat di browser ini, tetapi teks WhatsApp tetap bisa dikirim.</p>' +
+        '<textarea readonly rows="6">' + esc(teks) + '</textarea>' +
+        '<div class="actions kt-aksi"><a class="btn wa-btn" target="_blank" rel="noopener noreferrer" href="https://wa.me/?text=' + encodeURIComponent(teks) + '">Kirim teks ke WhatsApp</a></div>' +
+        '<div class="actions kt-aksi"><button class="btn" data-k="salin">Salin teks</button><button class="btn" data-k="tutup">Tutup</button></div>';
+      return;
+    }
     url = URL.createObjectURL(blob);
     el.querySelector('.kartu-teladan').innerHTML = '<h2>★ Apresiasi Teladan</h2><img class="kt-img" src="' + url + '" alt="Kartu Teladan">' +
       '<textarea readonly rows="6">' + esc(teks) + '</textarea>' +
       '<div class="actions kt-aksi"><button class="btn primary" data-k="bagikan">Bagikan gambar</button>' +
-      '<a class="btn wa-btn" target="_blank" rel="noopener" href="https://wa.me/?text=' + encodeURIComponent(teks) + '">Kirim teks ke WhatsApp</a></div>' +
+      '<a class="btn wa-btn" target="_blank" rel="noopener noreferrer" href="https://wa.me/?text=' + encodeURIComponent(teks) + '">Kirim teks ke WhatsApp</a></div>' +
       '<div class="actions kt-aksi"><button class="btn" data-k="salin">Salin teks</button><button class="btn" data-k="tutup">Tutup</button></div>';
   }
 
@@ -561,8 +623,8 @@
     if (mode === 'pembinaan') renderPembinaan();
     const pinMuat = pin;
     try {
-      const res = await fetch(API + '?hp=' + encodeURIComponent(HP_ID) + '&pin=' + encodeURIComponent(pin) + (kode ? '&kode=' + encodeURIComponent(kode) : '') + '&action=pembinaan');
-      const v = await res.json();
+      if (!sahHp(HP_ID)) await hpSiap;
+      const v = await fetchJson(API + '?hp=' + encodeURIComponent(HP_ID) + '&pin=' + encodeURIComponent(pin) + (kode ? '&kode=' + encodeURIComponent(kode) : '') + '&action=pembinaan');
       if (pinMuat !== pin) return;
       pemb = v;
       if (!v.error) { pembAt = Date.now(); store('cw_pembinaan_d', JSON.stringify({ pin, at: pembAt, v })); }
@@ -685,8 +747,8 @@
     if (mode === 'pantauan') renderPantauan();
     const pinMuat = pin;
     try {
-      const res = await fetch(API + '?hp=' + encodeURIComponent(HP_ID) + '&pin=' + encodeURIComponent(pin) + (kode ? '&kode=' + encodeURIComponent(kode) : '') + '&action=pantauan');
-      const v = await res.json();
+      if (!sahHp(HP_ID)) await hpSiap;
+      const v = await fetchJson(API + '?hp=' + encodeURIComponent(HP_ID) + '&pin=' + encodeURIComponent(pin) + (kode ? '&kode=' + encodeURIComponent(kode) : '') + '&action=pantauan');
       if (pinMuat !== pin) return;
       pant = v;
       if (!v.error) { pantAt = Date.now(); store('cw_pantauan_d', JSON.stringify({ pin, at: pantAt, v })); }
@@ -699,7 +761,7 @@
     if (mode === 'pantauan') renderPantauan();
   }
   // tautan dari server (peta / foto / sheet) hanya bila https
-  function tautanPantau(url, teks) { return /^https:\/\//.test(String(url || '')) ? ' <a href="' + esc(url) + '" target="_blank" rel="noopener">' + teks + '</a>' : ''; }
+  function tautanPantau(url, teks) { return /^https:\/\//.test(String(url || '')) ? ' <a href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">' + teks + '</a>' : ''; }
   const STATUS_CK = {
     belum: ['Belum masuk', 'th'], izin_tolak: ['Izin ditolak', 'th'], izin_menunggu: ['Izin menunggu', 'far'], terlambat: ['Terlambat', 'far'],
     nanti: ['Belum waktunya', 'k'], hadir: ['Hadir', 'ok'], keluar: ['Keluar tugas', 'ok'], pulang: ['Pulang', 'ok'], izin: ['Izin', 'k']
@@ -735,7 +797,8 @@
   }
   // Polri / PHL: hanya bila server mengirim tanda phl (Pantauan.gs dengan PANTAU_HANYA_RESMI)
   function pisahKel() { return !!pant && pant.hanyaResmi !== undefined; }
-  function diKel(o) { return !pisahKel() || (pantKel === 'phl') === !!o.phl; }
+  function cocokKel(o, kel) { return !pisahKel() || ((kel || pantKel) === 'phl') === !!o.phl; }
+  function diKel(o) { return cocokKel(o, pantKel); }
   function namaKel() { return pisahKel() ? ' – ' + (pantKel === 'phl' ? 'PHL' : 'Polri') : ''; }
   // ringkasan dihitung dari baris kelompok yang tampil (sama dengan hitungan server)
   function ringkasCk(baris) {
@@ -830,7 +893,7 @@
         '<div class="rk-nama"><b>' + esc(o.nama) + '</b><small>' + esc(ring) + '</small></div></div>' + buka + '</div>';
   }
   // foto yang belum diisi CEK FOTO, terbaru dulu, dikelompokkan per tanggal (server Pantauan.gs: pant.foto)
-  function fotoMenunggu() { return (pant.foto || []).filter((f) => diKel(f) && !sudahPutus(f.ref)); }
+  function fotoMenunggu(kel) { return (pant.foto || []).filter((f) => cocokKel(f, kel) && !sudahPutus(f.ref)); }
   function pantFoto(list) {
     const hariFoto = pant.fotoHari || 3, simpanFoto = pant.fotoSimpan || 3;
     if (!list.length) return '<p class="sub ok-nilai">✓ Semua foto ' + hariFoto + ' hari terakhir sudah dicek.</p>';
@@ -844,8 +907,8 @@
     });
     return html;
   }
-  function setujuMenunggu(s) { return (s.menunggu || []).filter((r) => diKel(r) && !sudahPutus(r.ref)); }
-  function hpMenunggu() { return (pant.hp || []).filter((h) => diKel(h) && !sudahPutus(refHp(h))); }
+  function setujuMenunggu(s, kel) { return (s.menunggu || []).filter((r) => cocokKel(r, kel) && !sudahPutus(r.ref)); }
+  function hpMenunggu(kel) { return (pant.hp || []).filter((h) => cocokKel(h, kel) && !sudahPutus(refHp(h))); }
   // persetujuan cukup diputuskan di HP (tanpa membuka spreadsheet PERSETUJUAN)
   function pantSetuju(s) {
     if (s.error) return '<div class="gps out"><b>' + esc(s.error) + '</b></div>';
@@ -872,14 +935,14 @@
     return isi;
   }
   // angka merah di tombol = yang masih perlu tindakan (yang sudah diputuskan tidak dihitung lagi)
-  function angkaPantau() {
+  function angkaPantau(kel) {
     const h = pant.hariIni || {};
-    const belum = (x) => (x && !x.error && !x.libur ? (x.baris || []).filter((b) => diKel(b) && b.status === 'belum').length : 0);
+    const belum = (x) => (x && !x.error && !x.libur ? (x.baris || []).filter((b) => cocokKel(b, kel) && b.status === 'belum').length : 0);
     return {
       hari: belum(h.ceklok) + belum(h.cw),
-      pola: pant.pola && pant.pola.daftar ? pant.pola.daftar.filter((o) => diKel(o) && polaPerlu(o)).length : 0,
-      foto: fotoMenunggu().length,
-      setuju: setujuMenunggu(pant.persetujuan || {}).length + hpMenunggu().length
+      pola: pant.pola && pant.pola.daftar ? pant.pola.daftar.filter((o) => cocokKel(o, kel) && polaPerlu(o)).length : 0,
+      foto: fotoMenunggu(kel).length,
+      setuju: setujuMenunggu(pant.persetujuan || {}, kel).length + hpMenunggu(kel).length
     };
   }
   function renderPantauan() {
@@ -893,16 +956,13 @@
       // Polri / PHL: angka di tombol = total yang perlu tindakan di kelompok itu
       let segKel = '';
       if (pisahKel()) {
-        const kini = pantKel;
         segKel = '<div class="seg">' + ['polri', 'phl'].map((g) => {
-          pantKel = g;
-          const a = angkaPantau(), n = a.hari + a.pola + a.foto + a.setuju;
-          return '<button data-kel="' + g + '"' + (g === kini ? ' class="on"' : '') + '>' + (g === 'phl' ? 'PHL Satpas' : 'Polri') +
+          const a = angkaPantau(g), n = a.hari + a.pola + a.foto + a.setuju;
+          return '<button data-kel="' + g + '"' + (g === pantKel ? ' class="on"' : '') + '>' + (g === 'phl' ? 'PHL Satpas' : 'Polri') +
             (n ? ' <span class="badge th">' + n + '</span>' : '') + '</button>';
         }).join('') + '</div>';
-        pantKel = kini;
       }
-      const angka = angkaPantau();
+      const angka = angkaPantau(pantKel);
       // server lama (sebelum Keputusan.gs) tidak mengirim daftar foto: bagian Cek foto disembunyikan
       const bagian = Object.keys(BAGIAN_PANTAU).filter((j) => j !== 'foto' || Array.isArray(pant.foto));
       if (!bagian.includes(pantBagian)) pantBagian = 'hari';
@@ -934,10 +994,10 @@
   });
 
   async function fetchData(day) {
+    if (!sahHp(HP_ID)) await hpSiap;
     const url = API + '?hp=' + encodeURIComponent(HP_ID) + '&pin=' + encodeURIComponent(pin) + (kode ? '&kode=' + encodeURIComponent(kode) : '') +
       (day ? '&day=' + day : '');
-    const res = await fetch(url);
-    return res.json();
+    return fetchJson(url);
   }
 
   function dirtyCount() { return Object.keys(edits).length + Object.keys(noteEdits).length; }
@@ -963,11 +1023,13 @@
         (baris.length ? '<ol class="ks-list">' + baris.join('') + '</ol>' : '') +
         '<div class="actions"><button class="btn" data-k="batal">Periksa lagi</button><button class="btn primary" data-k="ya">Ya, simpan</button></div></div>';
       document.body.appendChild(el);
+      let jawab = false;
+      const tutup = ikatTutupOverlay(() => { el.remove(); selesai(jawab); });
       el.addEventListener('click', (e) => {
         const b = e.target.closest('[data-k]');
         if (e.target !== el && !b) return;
-        el.remove();
-        selesai(!!b && b.dataset.k === 'ya');
+        jawab = !!b && b.dataset.k === 'ya';
+        tutup();
       });
     });
   }
@@ -1016,15 +1078,15 @@
     toast('⟳ Menyimpan…');
     let out;
     try {
+      if (!sahHp(HP_ID)) await hpSiap;
       // text/plain agar tidak memicu CORS preflight ke Apps Script
-      const res = await fetch(API, {
+      out = await fetchJson(API, {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: JSON.stringify({ hp: HP_ID, pin, kode, day: d0.day, updates, notes })
-      });
-      out = await res.json();
+      }, POST_TIMEOUT_MS);
     } catch (err) {
-      out = { error: 'sinyal putus' };
+      out = { error: err && err.message ? err.message : 'sinyal putus' };
     }
     if (out.error) {
       // kembalikan perubahan yang belum ditimpa isian baru agar bisa disimpan ulang
@@ -1071,6 +1133,7 @@
         if (/NRP|plotting/.test(d.error)) return showLogin(d.error);
         throw new Error(d.error);
       }
+      const jagaEdit = !!data && data.day === d.day && mode === 'rekap' && dirtyCount() > 0;
       data = d;
       dataTgl = tglLokal();
       if (!day || day === d.today) simpanCache(d);
@@ -1078,29 +1141,42 @@
       if (d.serverMs) aturJam(d.serverMs, d.jamTanda, performance.now());
       // tombol Rekap dihapus: Lapor CW (CW Pagi) dan, untuk anggota Satpas, Ceklok Satpas
       $('mode').hidden = false;
-      mode = mode === 'pembinaan' && bisaPembinaan(d) ? 'pembinaan' : mode === 'pantauan' && bisaPantauan(d) ? 'pantauan' : d.pengawas ? 'rekapInt' : d.role === 'admin' && ['rekap', 'rekapInt', 'nilai'].includes(mode) ? mode : d.role === 'admin' && !d.me && !d.ceklok ? 'rekap' : mode === 'nilai' ? 'nilai' : d.ceklok && (mode === 'ceklok' || !d.me || hanyaCeklok(d)) ? 'ceklok' : 'lapor';
+      mode = mode === 'adminMasuk' && d.bisaAdmin && d.role !== 'admin' ? 'adminMasuk'
+        : mode === 'pembinaan' && bisaPembinaan(d) ? 'pembinaan'
+        : mode === 'pantauan' && bisaPantauan(d) ? 'pantauan'
+        : d.pengawas ? 'rekapInt'
+        : d.role === 'admin' && ['rekap', 'rekapInt', 'nilai'].includes(mode) ? mode
+        : d.role === 'admin' && !d.me && !d.ceklok ? 'rekap'
+        : mode === 'nilai' ? 'nilai'
+        : d.ceklok && (mode === 'ceklok' || !d.me || hanyaCeklok(d)) ? 'ceklok'
+        : 'lapor';
       me = d.me ? String(d.me) : '';
       mintaAdmin = false;
-      edits = {};
-      noteEdits = {};
-      Object.keys(koreksi).forEach((k) => delete koreksi[k]);
-      showNeed = false;
-      // data terbaru tiba saat anggota sedang mengetik: tampilan diperbarui nanti, keyboard tidak ditutup
-      if (!sedangMengetik()) render();
+      if (!jagaEdit) {
+        edits = {};
+        noteEdits = {};
+        Object.keys(koreksi).forEach((k) => delete koreksi[k]);
+        showNeed = false;
+      }
+      // data terbaru tiba saat anggota sedang mengetik / ada editan Rekap: tampilan tidak menimpa form aktif
+      if (!sedangMengetik() && !jagaEdit) render();
       if (mode === 'rekapInt' && rekapPerluMuat()) muatRekap();
       if (mode === 'pembinaan' && pembPerluMuat()) muatPembinaan();
       if (mode === 'pantauan' && pantPerluMuat()) muatPantauan();
       // siapkan Nilai Saya di latar belakang agar tab itu langsung tampil saat diketuk
       if (!d.pengawas && nilaiPerluMuat()) setTimeout(muatNilai, 1500);
-      const r = mode === 'lapor' && myRow();
-      if (r && ['datang', 'tunggu', 'selesai'].includes(fase(r)) && draft.lat == null && !draft.gpsMsg) ambilLokasi();
-      if (mode === 'ceklok' && ['masuk', 'pulang'].includes(ckFase()) && draft.lat == null && !draft.gpsMsg) ambilLokasi();
+      sesuaikanGps();
     } catch (err) {
       memuat = false;
       toast('Gagal memuat: ' + err.message);
       if (data && mode === 'lapor' && !sending) renderLapor();
-      else if (!data) $('laporView').innerHTML = '<section class="card"><div class="gps out"><b>Gagal memuat data</b>' +
-        'Periksa sinyal internet lalu ketuk tab di atas untuk mencoba lagi.</div></section>';
+      else if (!data) {
+        $('laporView').hidden = false;
+        $('laporView').innerHTML = '<section class="card"><div class="gps out"><b>Gagal memuat data</b>' +
+          esc(err.message || 'Periksa sinyal internet lalu coba lagi.') + '</div>' +
+          '<div class="actions" style="margin-top:12px"><button class="btn primary" data-a="cobaMuat">⟳ Coba lagi</button>' +
+          '<button class="btn" data-a="keluar">Keluar</button></div></section>';
+      }
     } finally {
       memuat = false;
       $('btnReload').disabled = false;
@@ -1170,7 +1246,7 @@
     $('btnModeAdminMasuk').hidden = !(data.bisaAdmin && !admin);
     if (!admin && mode === 'rekap') mode = 'lapor';
     if (admin && mode === 'adminMasuk') mode = 'rekap';
-    $('app').classList.toggle('lebar', admin && (mode === 'rekap' || mode === 'rekapInt' || mode === 'pembinaan' || mode === 'pantauan'));
+    $('app').classList.toggle('lebar', (admin || !!data.pengawas) && (mode === 'rekap' || mode === 'rekapInt' || mode === 'pembinaan' || mode === 'pantauan'));
     [...$('mode').children].forEach((b) => b.classList.toggle('on', b.dataset.m === mode));
     $('btnModeCeklok').hidden = !data.ceklok;
     $('laporView').hidden = mode !== 'lapor';
@@ -1208,7 +1284,13 @@
     if (mode === 'lapor') {
       $('saveBar').hidden = true;
       // Lapor CW selalu untuk hari ini
-      if (data.today && data.day !== data.today) return reload(data.today);
+      if (data.today && data.day !== data.today) {
+        if (navigator.onLine) return reload(data.today);
+        $('laporView').innerHTML = '<section class="card"><div class="gps out"><b>Tidak ada sinyal internet</b>' +
+          'Data yang sedang dibuka bukan untuk hari ini. Aktifkan internet lalu ketuk Lapor CW lagi.</div>' +
+          '<div class="switch" style="margin-top:14px">' + gantiBtn() + '</div></section>';
+        return;
+      }
       return renderLapor();
     }
     renderRekap();
@@ -1348,8 +1430,8 @@
   function cekJarak(t) { return !t || t.dist == null ? ' <span class="badge k">jarak belum dicek</span>' : ''; }
   function tautan(t) {
     const ok = (u) => /^https:\/\//.test(String(u || ''));
-    return (ok(t.peta) ? ' · <a href="' + esc(t.peta) + '" target="_blank" rel="noopener">peta</a>' : '') +
-      (ok(t.foto) ? ' · <a href="' + esc(t.foto) + '" target="_blank" rel="noopener">📷</a>' : '');
+    return (ok(t.peta) ? ' · <a href="' + esc(t.peta) + '" target="_blank" rel="noopener noreferrer">peta</a>' : '') +
+      (ok(t.foto) ? ' · <a href="' + esc(t.foto) + '" target="_blank" rel="noopener noreferrer">📷</a>' : '');
   }
   function laporInfo(r) {
     const l = laporOf(r);
@@ -1528,7 +1610,7 @@
   function sinkronJam() {
     if (!jamJalan) {
       const t0 = performance.now();
-      jamJalan = fetch(API + '?action=jam').then((res) => res.json()).then((d) => {
+      jamJalan = fetchJson(API + '?action=jam', undefined, JAM_TIMEOUT_MS).then((d) => {
         if (!d.serverMs) return;
         // separuh waktu perjalanan ditambahkan; data lengkap yang tiba belakangan tetap menimpa
         const perf = performance.now();
@@ -1584,7 +1666,7 @@
       return draft.gpsMsg && draft.gpsMsg !== CARI_GPS ? '<div class="gps"><b>' + esc(draft.gpsMsg) + '</b></div>'
         : '<div class="gps"><b>📡 Mencari lokasi GPS…</b>Biasanya 2–15 detik, lebih cepat di luar ruangan.</div>';
     }
-    const peta = '<a href="https://maps.google.com/?q=' + draft.lat.toFixed(6) + ',' + draft.lng.toFixed(6) + '" target="_blank" rel="noopener">lihat peta</a>';
+    const peta = '<a href="https://maps.google.com/?q=' + draft.lat.toFixed(6) + ',' + draft.lng.toFixed(6) + '" target="_blank" rel="noopener noreferrer">lihat peta</a>';
     const akurasi = 'akurasi ±' + Math.round(draft.acc) + ' m · ' + peta;
     if (r.lat == null) {
       return '<div class="gps out"><b>✕ Koordinat titik belum diisi admin' + (data.bebasWaktu ? ' (uji coba: tetap bisa lapor)' : ' — belum bisa lapor') + '</b>' +
@@ -1606,6 +1688,7 @@
       v.innerHTML = '<section class="card"><h2 class="t">Lapor belum dibuka</h2>' +
         '<p class="sub">Spreadsheet yang terhubung bukan untuk bulan berjalan. Hubungi admin.</p>' +
         '<div class="switch" style="margin-top:14px">' + gantiBtn() + '</div></section>';
+      if (!butuhGps()) hentikanGps();
       return;
     }
     if (data.cwLibur) {
@@ -1613,13 +1696,15 @@
         '<p class="sub">CW Pagi hanya Senin–Jumat, jadi Sabtu dan Minggu tidak perlu lapor dan tidak dinilai.' +
         (data.ceklok ? ' Absen dinas kantor tetap lewat tab <b>Ceklok Satpas</b>.' : '') + '</p>' +
         '<div class="switch" style="margin-top:14px">' + gantiBtn() + '</div></section>';
+      if (!butuhGps()) hentikanGps();
       return;
     }
     const r = myRow();
     if (!r) {
-      v.innerHTML = '<section class="card"><h2 class="t">Nama Anda tidak ada di plotting bulan ini</h2>' +
-        '<p class="sub">Lapor CW hanya untuk personil yang terjadwal di plotting CW Pagi.' +
+      v.innerHTML = '<section class="card"><h2 class="t">Nama Anda tidak ada di plotting hari ini</h2>' +
+        '<p class="sub">' + (data.alasanLapor ? esc(data.alasanLapor) : 'Lapor CW hanya untuk personil yang terjadwal di plotting CW Pagi.') +
         (data.ceklok ? ' Untuk absen dinas kantor, buka tab <b>Ceklok Satpas</b>.' : '') + ' ' + gantiBtn() + '</p></section>';
+      if (!butuhGps()) hentikanGps();
       return;
     }
     const l = laporOf(r) || {};
@@ -1654,9 +1739,6 @@
       body = info('Waktu lapor sudah berakhir (' + jamTeks(j.tutup) + ')', l.datang
         ? 'Anda Lapor Datang pukul ' + esc(l.datang.jam) + ' tetapi tidak Lapor Selesai.'
         : 'Hari ini Anda belum lapor. Hubungi admin bila ada kendala.');
-    } else if (f === 'telat') {
-      body = info('Batas Lapor Datang ' + jamTeks(j.batasDatang) + ' sudah lewat',
-        'Kehadiran hari ini tidak bisa dilaporkan lewat aplikasi. Hubungi admin.') + tidakLink;
     } else if (f === 'tunggu') {
       body = info(l.datang.antre ? '⏳ Lapor Datang pukul ' + esc(l.datang.jam) + ' (belum terkirim)' : '✓ Lapor Datang tercatat pukul ' + esc(l.datang.jam),
         'Tetap di lokasi. Lapor Selesai dibuka pukul ' + jamTeks(j.mulaiSelesai) + ' (' + Math.max(1, Math.ceil(j.mulaiSelesai - m)) +
@@ -1702,9 +1784,11 @@
           (memuat ? ' · <span class="muted">⟳ memperbarui…</span>' : '') + '</p>' +
         antreHtml() + body +
       '</section>';
+    if (!butuhGps()) hentikanGps();
   }
 
   function renderSelesai(r, l) {
+    if (!butuhGps()) hentikanGps();
     // Lapor Selesai Nihil karena ⚠️ yang sudah diputuskan ASLI (tidak lagi diperiksa) = hadir; server lama masih mengirim st N
     const hadir = l.st === 'H' || (l.st === 'N' && !!l.selesai && !l.diperiksa && !l.tidak);
     const note = savedNote(r);
@@ -1744,7 +1828,7 @@
           '<div class="ic">!</div>' +
           '<h2 class="t">Laporan diterima, menunggu verifikasi sistem</h2>' +
           '<p class="sub">' + esc(namaSaya(r)) + ' · ' + esc(r.lokasi) + '<br>' + dateLabel() + '</p>' +
-          '<p class="sub">Datang ' + (d ? esc(d.jam) : '–') + ' · Selesai ' + esc(s.jam) + '</p>' +
+          '<p class="sub">Datang ' + (d ? esc(d.jam) : '–') + ' · ' + (l.tinggal ? 'Meninggalkan lokasi ' : 'Selesai ') + esc(s.jam) + '</p>' +
           '<span class="badge far">⚠️ perlu dicek admin (lokasi / laporan tertunda)</span>' +
           '<p class="sub" style="margin-top:8px">Kehadiran belum dihitung. Bila Anda memang di titik, hubungi admin.</p>' +
           ulangBtn() + '<div class="switch" style="margin-top:14px">' + gantiBtn() + '</div>' +
@@ -1850,77 +1934,109 @@
     }
   }
 
+  let kameraAktif = false;
   async function bukaKamera() {
-    if (serverNowMs() == null) {
-      toast('Mengambil jam server…');
-      await sinkronJam();
-      if (serverNowMs() == null) return toast('Jam server belum didapat. Periksa sinyal internet lalu ketuk Ambil foto lagi.');
-    }
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      draft.kameraGagal = 'HP/browser tidak mendukung kamera';
-      return updateFoto();
-    }
-    let stream;
+    if (kameraAktif) return;
+    kameraAktif = true;
     try {
-      stream = await mintaKamera();
+      if (serverNowMs() == null) {
+        toast('Mengambil jam server…');
+        await sinkronJam();
+        if (serverNowMs() == null) { kameraAktif = false; return toast('Jam server belum didapat. Periksa sinyal internet lalu ketuk Ambil foto lagi.'); }
+      }
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        kameraAktif = false;
+        draft.kameraGagal = 'HP/browser tidak mendukung kamera';
+        return updateFoto();
+      }
+      let stream;
+      try {
+        stream = await mintaKamera();
+      } catch (err) {
+        kameraAktif = false;
+        draft.kameraGagal = err.name === 'NotAllowedError'
+          ? 'Izin kamera ditolak — izinkan akses kamera untuk situs ini, lalu coba lagi'
+          : err.name === 'KameraDepanTidakAda' ? 'Kamera depan tidak ditemukan — foto harus memakai kamera depan'
+          : 'Kamera tidak bisa dibuka (' + err.name + ')';
+        return updateFoto();
+      }
+      if (document.hidden) {
+        stream.getTracks().forEach((t) => t.stop());
+        kameraAktif = false;
+        return;
+      }
+      draft.kameraGagal = '';
+      const el = document.createElement('div');
+      el.className = 'kamera';
+      el.innerHTML = '<div class="kamera-tip">' + esc(petunjukFoto()) + '<div class="cek-isi"></div></div>' +
+        '<video playsinline autoplay muted></video><div class="siapkan">Menyiapkan kamera…</div><div class="wm"></div>' +
+        '<div class="kamera-bar"><button type="button" class="btn" data-k="batal">Batal</button>' +
+        '<button type="button" class="btn h" data-k="jepret">📷 Ambil Foto</button></div>';
+      document.body.appendChild(el);
+      const video = el.querySelector('video');
+      // Kamera (terutama depan) di HP sering mulai dengan resolusi/arah sementara lalu menyesuaikan 1–3 kali
+      // (ukuran berganti mendatar ↔ tegak). Pratinjau baru ditampilkan setelah ukurannya stabil ±0,5 detik,
+      // agar tidak terlihat berputar-putar; tombol Ambil Foto menunggu sampai siap.
+      let tungguStabil = null;
+      const tandaiSiap = () => { tungguStabil = null; if (video.videoWidth) el.classList.add('siap'); };
+      const belumStabil = () => {
+        el.classList.remove('siap');
+        clearTimeout(tungguStabil);
+        tungguStabil = setTimeout(tandaiSiap, 500);
+      };
+      video.addEventListener('loadedmetadata', belumStabil);
+      video.addEventListener('loadeddata', belumStabil);
+      video.addEventListener('playing', belumStabil);
+      video.addEventListener('resize', belumStabil);
+      const cekCadangan = setInterval(() => {
+        if (video.videoWidth && !el.classList.contains('siap') && !tungguStabil) tandaiSiap();
+      }, 600);
+      const pasang = () => {
+        el.classList.remove('siap');
+        video.srcObject = stream;
+        video.play().catch(() => {});
+        el.classList.add('depan');
+        el.querySelector('.cek-isi').innerHTML = cekFotoHtml();
+      };
+      // aplikasi terpasang (layar penuh): kunci tegak selama kamera terbuka agar layar tidak ikut berputar saat HP dimiringkan
+      try { screen.orientation.lock('portrait').catch(() => {}); } catch (e) { /* tidak didukung */ }
+      pasang();
+      const tulis = () => {
+        const ms = serverNowMs();
+        if (ms != null && data) el.querySelector('.wm').innerHTML = watermark(ms).map(esc).join('<br>');
+      };
+      tulis();
+      const timer = setInterval(tulis, 500);
+      const track = stream.getVideoTracks()[0];
+      const tutup = ikatTutupOverlay(() => {
+        kameraAktif = false;
+        document.removeEventListener('visibilitychange', onHide);
+        if (track) track.onended = null;
+        clearInterval(timer); clearInterval(cekCadangan); clearTimeout(tungguStabil);
+        stream.getTracks().forEach((t) => t.stop());
+        el.remove();
+        try { screen.orientation.unlock(); } catch (e) { /* tidak didukung */ }
+      });
+      if (track) track.onended = () => { tutup(); toast('Kamera terputus, buka kamera lagi'); };
+      const onHide = () => { if (document.hidden) tutup(); };
+      document.addEventListener('visibilitychange', onHide);
+      el.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-k]');
+        if (!b) return;
+        if (b.dataset.k === 'batal') return tutup();
+        if (!video.videoWidth || !el.classList.contains('siap')) return toast('Kamera belum siap, tunggu sebentar');
+        const ms = serverNowMs();
+        const hasil = jepret(video, watermark(ms));
+        if (!hasil || hasil.indexOf('data:image/') !== 0) return toast('Gagal menangkap foto, coba ketuk Ambil Foto lagi');
+        draft.foto = hasil;
+        draft.fotoMs = Math.round(ms);
+        tutup();
+        updateFoto();
+      });
     } catch (err) {
-      draft.kameraGagal = err.name === 'NotAllowedError'
-        ? 'Izin kamera ditolak — izinkan akses kamera untuk situs ini, lalu coba lagi'
-        : err.name === 'KameraDepanTidakAda' ? 'Kamera depan tidak ditemukan — foto harus memakai kamera depan'
-        : 'Kamera tidak bisa dibuka (' + err.name + ')';
-      return updateFoto();
+      kameraAktif = false;
+      throw err;
     }
-    draft.kameraGagal = '';
-    const el = document.createElement('div');
-    el.className = 'kamera';
-    el.innerHTML = '<div class="kamera-tip">' + esc(petunjukFoto()) + '<div class="cek-isi"></div></div>' +
-      '<video playsinline autoplay muted></video><div class="siapkan">Menyiapkan kamera…</div><div class="wm"></div>' +
-      '<div class="kamera-bar"><button class="btn" data-k="batal">Batal</button>' +
-      '<button class="btn h" data-k="jepret">📷 Ambil Foto</button></div>';
-    document.body.appendChild(el);
-    const video = el.querySelector('video');
-    // Kamera (terutama depan) di HP sering mulai dengan resolusi/arah sementara lalu menyesuaikan 1–3 kali
-    // (ukuran berganti mendatar ↔ tegak). Pratinjau baru ditampilkan setelah ukurannya stabil ±0,5 detik,
-    // agar tidak terlihat berputar-putar; tombol Ambil Foto menunggu sampai siap.
-    let tungguStabil = null;
-    const belumStabil = () => {
-      el.classList.remove('siap');
-      clearTimeout(tungguStabil);
-      tungguStabil = setTimeout(() => { if (video.videoWidth) el.classList.add('siap'); }, 500);
-    };
-    video.addEventListener('loadedmetadata', belumStabil);
-    video.addEventListener('resize', belumStabil);
-    const pasang = () => {
-      el.classList.remove('siap');
-      video.srcObject = stream;
-      el.classList.add('depan');
-      el.querySelector('.cek-isi').innerHTML = cekFotoHtml();
-    };
-    // aplikasi terpasang (layar penuh): kunci tegak selama kamera terbuka agar layar tidak ikut berputar saat HP dimiringkan
-    try { screen.orientation.lock('portrait').catch(() => {}); } catch (e) { /* tidak didukung */ }
-    pasang();
-    const tulis = () => { el.querySelector('.wm').innerHTML = watermark(serverNowMs()).map(esc).join('<br>'); };
-    tulis();
-    const timer = setInterval(tulis, 500);
-    const tutup = () => {
-      document.removeEventListener('visibilitychange', onHide);
-      clearInterval(timer); clearTimeout(tungguStabil);
-      stream.getTracks().forEach((t) => t.stop()); el.remove();
-      try { screen.orientation.unlock(); } catch (e) { /* tidak didukung */ }
-    };
-    const onHide = () => { if (document.hidden) tutup(); };
-    document.addEventListener('visibilitychange', onHide);
-    el.addEventListener('click', (e) => {
-      const b = e.target.closest('[data-k]');
-      if (!b) return;
-      if (b.dataset.k === 'batal') return tutup();
-      if (!video.videoWidth || !el.classList.contains('siap')) return toast('Kamera belum siap, tunggu sebentar');
-      const ms = serverNowMs();
-      draft.foto = jepret(video, watermark(ms));
-      draft.fotoMs = Math.round(ms);
-      tutup();
-      updateFoto();
-    });
   }
 
   // gambar frame kamera + pita watermark di bawah, dikecilkan (maks 1280 px). WebP mutu FOTO_WEBP_MUTU ±40–60% lebih kecil
@@ -2056,6 +2172,21 @@
     if (r && ['tunggu', 'selesai', 'tinggal'].includes(fase(r))) return true;
     return !!(data.ceklok && !data.ceklok.bebasLokasi && ['pulang', 'keluar'].includes(ckFase()) && !lewatJamPulang());
   }
+  // GPS presisi tinggi hanya menyala saat benar-benar dibutuhkan (hemat baterai di layar selesai / libur / pengawas)
+  function butuhGps() {
+    if (!data || $('app').hidden || data.pengawas) return false;
+    if (wajibDipantau()) return true;
+    if (mode === 'lapor' && data.today && !data.cwLibur) {
+      const r = myRow();
+      return !!r && ['datang', 'tunggu', 'selesai'].includes(fase(r));
+    }
+    if (mode === 'ceklok' && data.ceklok) {
+      const f = ckFase();
+      return f === 'masuk' || (f === 'pulang' && bukaPulangCk() == null);
+    }
+    return false;
+  }
+  function sesuaikanGps() { if (butuhGps()) ambilLokasi(); else hentikanGps(); }
   function pantauLuar() {
     const s = statusLuar();
     if (!s || s.d <= s.maks) { luar = null; return; }
@@ -2077,7 +2208,19 @@
     try { localStorage.setItem(LUAR_KIRIM, JSON.stringify(bacaLuar().concat([body]))); kirimLuar(); }
     catch (e) { postLapor(body); }
   }
-  function bacaLuar() { try { return JSON.parse(load(LUAR_KIRIM) || '[]'); } catch (e) { return []; } }
+  function bacaLuar() {
+    try {
+      const list = JSON.parse(load(LUAR_KIRIM) || '[]');
+      return Array.isArray(list) ? list : [];
+    } catch (e) { return []; }
+  }
+  function bersihkanLuarLama() {
+    const batas = Date.now() - 24 * 3600000;
+    const list = bacaLuar(), baru = list.filter((x) => x && (!x.mulaiMs || x.mulaiMs >= batas));
+    if (baru.length !== list.length) {
+      try { if (baru.length) localStorage.setItem(LUAR_KIRIM, JSON.stringify(baru)); else localStorage.removeItem(LUAR_KIRIM); } catch (e) { /* abaikan */ }
+    }
+  }
   // satu pengiriman sekaligus: 'online', layar dibuka lagi dan kejadian baru bisa memanggil bersamaan
   let mengirimLuar = false;
   async function kirimLuar() {
@@ -2142,6 +2285,7 @@
     reloadHariAt = Date.now();
     const qLama = bacaAntre();
     if (qLama.some((x) => x.tgl !== tglLokal())) tulisAntre(qLama.filter((x) => x.tgl === tglLokal()));
+    bersihkanLuarLama();
     ulangCW = false; ulangCk = false;
     reload();
     return true;
@@ -2154,7 +2298,7 @@
       // HP sempat tidur: performance.now() bisa tertinggal, jam server disinkronkan lagi bila ada sinyal
       if (navigator.onLine) sinkronJam();
       kirimLuar();
-      if (!cekGantiHari(true) && data && (mode === 'lapor' && myRow() || mode === 'ceklok' && data.ceklok || wajibDipantau())) ambilLokasi();
+      if (!cekGantiHari(true)) sesuaikanGps();
       kirimAntre();
     }
   });
@@ -2185,9 +2329,9 @@
       const sebelumnya = antreSaya().length;
       const tersimpan = tulisAntre(bacaAntre().concat([{ pin, tgl: tglLokal(), tahap, jam: jamTeks(menitSekarang()), body }]));
       const kosongkanDraft = () => {
-        const lat = draft.lat, lng = draft.lng, acc = draft.acc;
+        const lat = draft.lat, lng = draft.lng, acc = draft.acc, posAt = draft.posAt;
         draft = newDraft();
-        if (tahap === 'datang') Object.assign(draft, { lat, lng, acc }); // lokasi tetap dipakai untuk pantauan
+        if (tahap === 'datang') Object.assign(draft, { lat, lng, acc, posAt }); // lokasi tetap dipakai untuk pantauan
       };
       if (sebelumnya && tersimpan) {
         // masih ada laporan tertunda: kirim berurutan (Datang dulu, baru Selesai)
@@ -2210,6 +2354,17 @@
       buangAntre(body.idKirim);
       if (out.error) throw new Error(out.error);
       if (out.jam === undefined) throw new Error('Code.gs belum diperbarui untuk fitur Lapor');
+      // hasil langsung dicatat di data HP: layar tidak sempat balik ke form lama saat reload berjalan di belakang
+      data.lapor = Object.assign({}, data.lapor);
+      const ls = Object.assign({}, data.lapor[String(r.no)] || {});
+      if (ulangCW && ls.st) Object.keys(ls).forEach((k) => delete ls[k]);
+      const itemL = { jam: out.jam, dist: out.dist, foto: out.foto || '' };
+      if (tahap === 'datang') { ls.datang = itemL; if (out.diperiksa) ls.diperiksa = true; }
+      else if (tahap === 'selesai') { ls.selesai = itemL; ls.st = out.diperiksa ? 'N' : 'H'; if (out.diperiksa) ls.diperiksa = true; }
+      else if (tahap === 'tinggal') { itemL.ket = body.jenis + ': ' + body.note; ls.tinggal = itemL; ls.st = out.diperiksa ? 'N' : 'H'; if (out.diperiksa) ls.diperiksa = true; }
+      else { ls.tidak = itemL; ls.st = body.st; }
+      data.lapor[String(r.no)] = ls;
+      if (data.day === data.today) simpanCache(data);
       kosongkanDraft();
       if (tahap === 'datang' || tahap === 'tidak') ulangCW = false;
       toast(out.diperiksa ? 'Laporan tercatat pukul ' + out.jam + ', menunggu verifikasi sistem'
@@ -2218,8 +2373,9 @@
         : tahap === 'tinggal' ? '✓ Tercatat meninggalkan lokasi pukul ' + out.jam + ' — kehadiran tetap dihitung'
         : '✓ Laporan terkirim pukul ' + out.jam);
       sending = false;
-      await reload(data.today);
+      renderLapor();
       window.scrollTo(0, 0);
+      reload(data.today);   // data lengkap diperbarui di belakang, tidak ditunggu
     } catch (err) {
       sending = false;
       renderLapor();
@@ -2280,7 +2436,7 @@
       return draft.gpsMsg && draft.gpsMsg !== CARI_GPS ? '<div class="gps"><b>' + esc(draft.gpsMsg) + '</b></div>'
         : '<div class="gps"><b>📡 Mencari lokasi GPS…</b>Biasanya 2–15 detik.</div>';
     }
-    const peta = '<a href="https://maps.google.com/?q=' + draft.lat.toFixed(6) + ',' + draft.lng.toFixed(6) + '" target="_blank" rel="noopener">lihat peta</a>';
+    const peta = '<a href="https://maps.google.com/?q=' + draft.lat.toFixed(6) + ',' + draft.lng.toFixed(6) + '" target="_blank" rel="noopener noreferrer">lihat peta</a>';
     const akurasi = 'akurasi ±' + Math.round(draft.acc) + ' m · ' + peta;
     const d = jarakM(draft, c);
     if (c.bebasLokasi) return '<div class="gps ok"><b>✓ Lokasi tercatat</b>' + esc(c.khusus || 'Ceklok khusus') +
@@ -2309,6 +2465,7 @@
       v.innerHTML = '<section class="card done' + kelas + '"><div class="ic">' + ic + '</div><h2 class="t">' + judul + '</h2>' +
         '<p class="sub">' + esc(c.nama) + ' · Kantor Satpas<br>' + dateLabel() + '</p>' + isi + antreHtml() +
         ulangBtn() + '<div class="switch" style="margin-top:14px">' + gantiBtn() + '</div></section>';
+      if (!butuhGps()) hentikanGps();
     };
     // pulang / keluar tanpa data masuk (isian manual admin): tetap tampil, tidak error
     const hm = h.masuk || { jam: '–' };
@@ -2394,6 +2551,7 @@
         '<div class="switch"><button class="link muted-link" data-a="ckModeHadir">← Kembali</button></div>';
     }
     v.innerHTML = '<section class="card">' + kepala + antreHtml() + body + '</section>';
+    if (!butuhGps()) hentikanGps();
   }
 
   async function kirimCeklok(tahap, st) {
@@ -2420,9 +2578,9 @@
       const sebelumnya = antreSaya().length;
       const tersimpan = tulisAntre(bacaAntre().concat([{ pin, tgl: tglLokal(), jenis: 'ceklok', tahap, jam: jamTeks(menitSekarang()), body }]));
       const kosongkan = () => {
-        const lat = draft.lat, lng = draft.lng, acc = draft.acc;
+        const lat = draft.lat, lng = draft.lng, acc = draft.acc, posAt = draft.posAt;
         draft = newDraft();
-        Object.assign(draft, { lat, lng, acc });
+        Object.assign(draft, { lat, lng, acc, posAt });
         Object.assign(ck, { tidak: false, alasan: '', note: '', keluar: false, jenis: '', lembur: '' });
       };
       if (sebelumnya && tersimpan) {
@@ -2545,6 +2703,7 @@
     if (!el || sending) return;
     const a = el.dataset.a;
     if (a === 'keluar') return logout();
+    if (a === 'cobaMuat') return reload();
     if (a === 'gps') return ambilLokasi(true);
     if (a === 'kirimAntre') { if (!navigator.onLine) return toast('Belum ada sinyal internet'); kirimAntre(); return renderLapor(); }
     if (a === 'tutupPesanAntre') pesanAntre = '';
@@ -2651,6 +2810,7 @@
       navigator.serviceWorker.ready.then((reg) => reg.showNotification(p.judul, opsi)).catch(() => { try { new Notification(p.judul, opsi); } catch (e) { /* abaikan */ } });
     } else { try { new Notification(p.judul, opsi); } catch (e) { /* abaikan */ } }
   }
+  let lastPingHtml = '';
   function cekPengingat() {
     let el = $('pengingat');
     if (!el) {
@@ -2675,21 +2835,27 @@
     const p = butuhPengingat();
     let tolak = false;
     try { tolak = !!localStorage.getItem('cw_ping_nanti'); } catch (e) { /* abaikan */ }
+    let html = '';
     if (p) {
       peringatkan(p);
-      el.innerHTML = '<div class="step"><div class="gps far"><b>⏰ ' + esc(p.judul) + '</b>' + esc(p.teks) +
+      html = '<div class="step"><div class="gps far"><b>⏰ ' + esc(p.judul) + '</b>' + esc(p.teks) +
         '<div style="margin-top:8px"><button class="btn" data-ping="' + p.mode + '">' + (p.mode === 'ceklok' ? 'Buka Ceklok Satpas' : 'Buka Lapor CW') + '</button>' +
         (!pingAktif() ? ' <button class="btn" data-ping="aktif">🔔 Aktifkan pengingat</button>' : '') + '</div></div></div>';
-      el.hidden = false;
     } else if (!pingAktif() && !tolak && !$('app').hidden && data && data.role !== 'pengawas') {
-      el.innerHTML = '<div class="step"><div class="gps"><b>🔔 Aktifkan pengingat</b>HP bergetar dan berbunyi bila Lapor / Ceklok belum dilakukan. ' +
+      html = '<div class="step"><div class="gps"><b>🔔 Aktifkan pengingat</b>HP bergetar dan berbunyi bila Lapor / Ceklok belum dilakukan. ' +
         '<div style="margin-top:8px"><button class="btn" data-ping="aktif">Aktifkan</button> <button class="btn" data-ping="tutup">Nanti</button></div></div></div>';
+    }
+    if (html) {
+      if (html !== lastPingHtml) { el.innerHTML = html; lastPingHtml = html; }
       el.hidden = false;
-    } else el.hidden = true;
+    } else {
+      el.hidden = true;
+    }
   }
   setInterval(cekPengingat, 20000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) cekPengingat(); });
-  document.addEventListener('click', () => setTimeout(cekPengingat, 700));
+  let pingKlikTimer = 0;
+  document.addEventListener('click', () => { clearTimeout(pingKlikTimer); pingKlikTimer = setTimeout(cekPengingat, 700); });
   setTimeout(cekPengingat, 2500);
 
   // jam berjalan: ganti fase otomatis (mis. 07.00 → Lapor Selesai) dan segarkan lokasi tiap menit
@@ -2721,6 +2887,7 @@
     if (b.dataset.m === 'rekapInt' && data) {
       const ulang = mode === 'rekapInt';
       mode = 'rekapInt';
+      sesuaikanGps();
       render();
       window.scrollTo(0, 0);
       return ulang || rekapPerluMuat() ? muatRekap() : undefined;
@@ -2729,6 +2896,7 @@
     if (b.dataset.m === 'pembinaan' && data) {
       const ulang = mode === 'pembinaan';
       mode = 'pembinaan';
+      sesuaikanGps();
       render();
       window.scrollTo(0, 0);
       return ulang || pembPerluMuat() ? muatPembinaan() : undefined;
@@ -2737,6 +2905,7 @@
     if (b.dataset.m === 'pantauan' && data) {
       const ulang = mode === 'pantauan';
       mode = 'pantauan';
+      sesuaikanGps();
       render();
       window.scrollTo(0, 0);
       return ulang || pantPerluMuat() ? muatPantauan() : undefined;
@@ -2745,7 +2914,7 @@
     if (b.dataset.m === 'nilai' && data) {
       const ulang = mode === 'nilai';
       mode = 'nilai';
-      if (wajibDipantau()) ambilLokasi();   // pantauan di luar radius tetap berjalan selama tab Nilai Saya dibuka
+      sesuaikanGps();   // pantauan di luar radius tetap berjalan selama tab Nilai Saya dibuka; kalau tidak wajib, matikan GPS
       render();
       window.scrollTo(0, 0);
       return ulang || nilaiPerluMuat() ? muatNilai() : undefined;
@@ -2757,8 +2926,8 @@
     mode = b.dataset.m;
     store('cw_mode', mode);
     draft.foto = ''; draft.fotoMs = 0;
-    if ((mode === 'lapor' && myRow() || mode === 'ceklok') && draft.lat == null) ambilLokasi();
     render();
+    sesuaikanGps();
     window.scrollTo(0, 0);
   };
 
@@ -2767,6 +2936,7 @@
 
   function logout() {
     if (antreSaya().length && !confirm('Ada laporan yang belum terkirim. Bila keluar, laporan itu baru terkirim setelah Anda masuk lagi dengan NRP yang sama. Keluar?')) return;
+    hentikanGps();
     pin = '';
     store('cw_pin', '');
     kode = '';
@@ -2776,23 +2946,36 @@
     store('cw_rekap_d', '');
     store('cw_pembinaan_d', '');
     store('cw_pantauan_d', '');
+    store('cw_putus', '');
     data = null;
     dataTgl = '';
+    me = '';
+    mintaAdmin = false;
+    edits = {};
+    noteEdits = {};
+    showNeed = false;
+    Object.keys(koreksi).forEach((k) => delete koreksi[k]);
+    Object.keys(openNote).forEach((k) => delete openNote[k]);
     nilai = null; nilaiAt = 0;
     rekap = null; rekapAt = 0;
     pemb = null; pembAt = 0;
     pant = null; pantAt = 0;
     draft = newDraft();
+    sampelGps = [];
+    terakhirOk = null;
     Object.assign(ck, { tidak: false, alasan: '', note: '', keluar: false, jenis: '', lembur: '' });
     ulangCW = false; ulangCk = false;
     // pesan / pencarian milik NRP sebelumnya tidak terbawa ke NRP berikutnya di HP yang sama
     pesanAntre = ''; rekapCari = ''; luar = null; kejSemua = false;
     Object.keys(putus).forEach((k) => delete putus[k]);
     $('pin').value = '';
+    $('pin').type = 'password';
+    if ($('btnPinToggle')) { $('btnPinToggle').textContent = 'Lihat'; $('btnPinToggle').setAttribute('aria-pressed', 'false'); }
     showLogin('');
   }
 
   function showLogin(msg) {
+    hentikanGps();
     $('app').hidden = true;
     $('saveBar').hidden = true;
     $('login').hidden = false;
@@ -2808,11 +2991,27 @@
   }
 
   $('btnLogin').onclick = () => {
-    pin = $('pin').value.trim();
+    const masuk = $('pin').value.trim();
+    if (!masuk) {
+      $('loginMsg').textContent = 'Masukkan NRP terlebih dahulu';
+      $('pin').focus();
+      return;
+    }
+    pin = masuk;
     store('cw_pin', pin);
+    $('loginMsg').textContent = '';
     $('login').hidden = true;
     mulai();
   };
+  if ($('btnPinToggle')) {
+    $('btnPinToggle').onclick = () => {
+      const lihat = $('pin').type === 'password';
+      $('pin').type = lihat ? 'text' : 'password';
+      $('btnPinToggle').textContent = lihat ? 'Tutup' : 'Lihat';
+      $('btnPinToggle').setAttribute('aria-label', lihat ? 'Sembunyikan NRP' : 'Tampilkan NRP');
+      $('btnPinToggle').setAttribute('aria-pressed', lihat ? 'true' : 'false');
+    };
+  }
   $('pin').onkeydown = (e) => { if (e.key === 'Enter') $('btnLogin').click(); };
   $('day').onchange = (e) => goDay(Number(e.target.value));
   $('prevDay').onclick = () => goDay(data.day - 1);
@@ -2831,7 +3030,7 @@
     }
     toast('✓ Teks disalin');
   };
-  window.addEventListener('beforeunload', (e) => { if (data && dirtyCount()) e.preventDefault(); });
+  window.addEventListener('beforeunload', (e) => { if (sending || (data && dirtyCount())) e.preventDefault(); });
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, (c) =>
@@ -2858,20 +3057,22 @@
   const isIos = /iphone|ipad|ipod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const isAndroid = /android/i.test(ua);
   const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-  const dismissedAt = Number(load('cw_install_tutup')) || 0;
-  const canOffer = !standalone && Date.now() - dismissedAt > 3 * 24 * 3600 * 1000;
+  let dismissedAt = Number(load('cw_install_tutup')) || 0;
+  function canOffer() { return !standalone && Date.now() - dismissedAt > 3 * 24 * 3600 * 1000; }
 
   function showInstallBar(hint) {
-    if (!canOffer) return;
+    if (!canOffer()) return;
     if (hint) $('installHint').textContent = hint;
     $('installBar').hidden = false;
   }
+  let tutupInstallSheet = null;
   function showGuide(kind) {
     const g = GUIDE[kind];
     $('sheetTitle').textContent = g.title;
     $('sheetSteps').innerHTML = g.steps.map((s) => '<li>' + s + '</li>').join('');
     $('sheetNote').textContent = g.note;
     $('installSheet').hidden = false;
+    tutupInstallSheet = ikatTutupOverlay(() => { $('installSheet').hidden = true; tutupInstallSheet = null; });
   }
 
   window.addEventListener('beforeinstallprompt', (e) => {
@@ -2894,12 +3095,52 @@
     }
     showGuide(isIos ? 'ios' : 'android');
   };
-  $('btnInstallClose').onclick = () => { $('installBar').hidden = true; store('cw_install_tutup', String(Date.now())); };
-  $('btnSheetOk').onclick = () => { $('installSheet').hidden = true; };
-  $('installSheet').onclick = (e) => { if (e.target === $('installSheet')) $('installSheet').hidden = true; };
+  $('btnInstallClose').onclick = () => { $('installBar').hidden = true; dismissedAt = Date.now(); store('cw_install_tutup', String(dismissedAt)); };
+  $('btnSheetOk').onclick = () => { if (tutupInstallSheet) tutupInstallSheet(); else $('installSheet').hidden = true; };
+  $('installSheet').onclick = (e) => { if (e.target === $('installSheet')) { if (tutupInstallSheet) tutupInstallSheet(); else $('installSheet').hidden = true; } };
 
   if ('serviceWorker' in navigator) {
-    window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
+    let punyaSw = !!navigator.serviceWorker.controller;
+    let bannerSw = false;
+    let swCekAt = Date.now();
+    function tampilkanUpdateSw() {
+      if (bannerSw || !document.body) return;
+      bannerSw = true;
+      const b = document.createElement('div');
+      b.className = 'sw-update';
+      b.setAttribute('role', 'status');
+      b.innerHTML = '<span>Versi aplikasi baru tersedia.</span>' +
+        '<button type="button" class="btn">Muat ulang</button>' +
+        '<button type="button" class="sw-tutup" aria-label="Tutup">×</button>';
+      const tmbl = b.querySelectorAll('button');
+      tmbl[0].onclick = () => {
+        if ((sending || dirtyCount()) && !confirm('Ada proses / perubahan yang belum disimpan. Tetap muat ulang?')) return;
+        location.reload();
+      };
+      tmbl[1].onclick = () => b.remove();
+      document.body.appendChild(b);
+    }
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (punyaSw) tampilkanUpdateSw();
+      punyaSw = true;
+    });
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('sw.js').then((reg) => {
+        document.addEventListener('visibilitychange', () => {
+          if (!document.hidden && navigator.onLine && Date.now() - swCekAt > 30 * 60000) {
+            swCekAt = Date.now();
+            reg.update().catch(() => {});
+          }
+        });
+      }).catch(() => {});
+    });
+  }
+
+  // pintasan ikon layar utama (manifest shortcuts: ?tab=lapor|ceklok|nilai)
+  const tabParam = (new URLSearchParams(location.search)).get('tab');
+  let tabShortcut = ['lapor', 'ceklok', 'nilai'].includes(tabParam) ? tabParam : '';
+  if (tabShortcut) {
+    try { history.replaceState(null, '', location.pathname + location.hash); } catch (e) { /* abaikan */ }
   }
 
   // buka aplikasi: tampilkan data tersimpan (bila ada) seketika, GPS & data server diambil bersamaan
@@ -2914,19 +3155,23 @@
     // laporan tertunda dari hari lain tidak bisa dikirim lagi (server menolak): buang agar memori HP tidak penuh foto
     const antreLama = bacaAntre();
     if (antreLama.some((x) => x.tgl !== tglLokal())) tulisAntre(antreLama.filter((x) => x.tgl === tglLokal()));
-    mode = load('cw_mode') === 'ceklok' && (!c || c.ceklok) ? 'ceklok' : 'lapor';
+    bersihkanLuarLama();
+    const pilihAwal = tabShortcut || load('cw_mode');
+    tabShortcut = '';
+    mode = pilihAwal === 'nilai' ? 'nilai' : pilihAwal === 'ceklok' && (!c || c.ceklok) ? 'ceklok' : 'lapor';
     if (c) {
       data = c;
       dataTgl = tglLokal();
       me = c.me ? String(c.me) : '';
-      if (c.ceklok && !c.me) mode = 'ceklok';
+      if (c.ceklok && !c.me && mode === 'lapor') mode = 'ceklok';
       if (c.pengawas) mode = 'rekapInt';
       render();
+      sesuaikanGps();
     }
-    if (!c || !c.pengawas) { ambilLokasi(); sinkronJam(); }
+    if (!c || !c.pengawas) sinkronJam();
     // ID HP dipulihkan dulu (IndexedDB / Cache Storage) sebelum permintaan pertama ke server; bila ID di localStorage
     // sudah sah, hpSiap tidak mengubahnya (hanya menulis cadangan), jadi data langsung dimuat tanpa menunggu
-    (sahHp(HP_ID) ? reload() : hpSiap.then(() => reload())).then(() => kirimAntre());
+    (sahHp(HP_ID) ? reload() : hpSiap.then(() => reload())).then(() => { kirimAntre(); kirimLuar(); });
   }
 
   if (pin) mulai(); else showLogin();

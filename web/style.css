@@ -92,7 +92,18 @@ main { max-width: 760px; margin: -42px auto 0; padding: 0 16px; }
 .login-card .muted { margin: 0 0 6px; }
 .lock { width: 44px; height: 44px; margin: 0 auto; color: var(--navy); background: #e8eef8; border-radius: 50%; padding: 10px; }
 .login-card input { text-align: center; font-size: 1.3rem; letter-spacing: .3em; padding: 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); }
+.pin-wrap { position: relative; display: flex; align-items: center; }
+.pin-wrap input { width: 100%; padding: 12px 72px; }
+.pin-toggle {
+  position: absolute; right: 8px; border: 1px solid var(--line); background: var(--card); color: var(--muted);
+  border-radius: 8px; padding: 5px 9px; font-size: .75rem; font-weight: 700; cursor: pointer;
+}
 .msg { color: var(--th); min-height: 1.2em; margin: 0; font-size: .9rem; }
+
+/* ---------- Fokus keyboard / aksesibilitas ---------- */
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+  outline: 2px solid var(--gold); outline-offset: 2px;
+}
 
 /* ---------- Tombol ---------- */
 .btn {
@@ -171,20 +182,27 @@ textarea {
 .actions .btn { flex: 1; }
 .btn.wa-btn { background: #25d366; border-color: #25d366; color: #fff; }
 
-/* ---------- Bar simpan ---------- */
+/* ---------- Bar simpan (di atas running text) ---------- */
 .savebar {
-  position: fixed; left: 0; right: 0; bottom: 0; background: var(--card); border-top: 1px solid var(--line);
-  padding: 10px 16px; padding-bottom: max(10px, env(safe-area-inset-bottom));
+  position: fixed; left: 0; right: 0; bottom: calc(30px + env(safe-area-inset-bottom)); z-index: 6;
+  background: var(--card); border-top: 1px solid var(--line); padding: 10px 16px;
   display: flex; gap: 10px; align-items: center; justify-content: center;
 }
 .savebar span { font-size: .82rem; color: var(--muted); }
 .savebar .btn { padding: 10px 22px; }
-/* bar simpan di atas running text */
-.savebar { bottom: calc(30px + env(safe-area-inset-bottom)); padding-bottom: 10px; z-index: 6; }
 #toast {
   position: fixed; bottom: 110px; left: 50%; transform: translateX(-50%); background: var(--navy); color: #fff;
   padding: 10px 16px; border-radius: 10px; font-size: .85rem; max-width: 90vw; text-align: center; z-index: 10;
 }
+.sw-update {
+  position: fixed; left: 12px; right: 12px; bottom: calc(44px + env(safe-area-inset-bottom)); z-index: 30;
+  max-width: 520px; margin: 0 auto; display: flex; align-items: center; gap: 10px; padding: 10px 12px;
+  border-radius: 12px; background: var(--navy); color: #fff; border: 1px solid rgba(242, 182, 50, .55);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .35); font-size: .84rem;
+}
+.sw-update span { flex: 1; }
+.sw-update .btn { background: var(--gold); border-color: var(--gold); color: var(--navy); padding: 6px 12px; font-size: .8rem; flex: none; }
+.sw-update .sw-tutup { background: none; border: 0; color: #c4d2e8; font-size: 1.25rem; cursor: pointer; padding: 0 4px; flex: none; }
 
 /* ---------- Running text (footer) ---------- */
 .ticker {
@@ -440,3 +458,17 @@ main, .card, .person .info, .rk-nama, .skor-ket, .who > div { min-width: 0; }
 .chips-hari button.lv.pilih { box-shadow: 0 0 0 2px currentColor inset; }
 .pt-badges { display: inline-flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; flex: none; max-width: 55%; }
 .pt-saring .link { padding: 0; font-size: inherit; }
+
+/* ---------- Perbaikan kontras mode gelap ---------- */
+@media (prefers-color-scheme: dark) {
+  .btn.primary, .btn.cam { background: #26508a; border-color: #3666a8; color: #fff; }
+  #toast { background: #26508a; border: 1px solid #3c70b8; }
+  .sw-update { background: #1d3d6d; }
+  .btn.tinggal { border-color: #7a5c18; }
+  .pred.sb { background: #153b25; color: #7ee2a8; }
+  .pred.b { background: #203b17; color: #a7e47d; }
+  .pred.c { background: #3f3110; color: #f5cd6a; }
+  .pred.k { background: #461b21; color: #f6969f; }
+  .badge.teladan, .btn.teladan-btn { background: #3a2e12; color: #f5cd6a; border-color: #7a5c18; }
+  .lock { background: #1d3559; color: #e8edf5; }
+}

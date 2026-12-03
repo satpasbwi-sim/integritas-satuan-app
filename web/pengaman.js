@@ -9,7 +9,7 @@
   'use strict';
   const PULIH = 'cw_pulih';          // {n: jumlah pemulihan otomatis, t: waktu terakhir}
   const LOG = 'cw_err_log';
-  const SIMPAN = ['cw_hp', 'cw_antre', 'cw_luar', 'cw_pin', 'cw_kode'];   // jangan dihapus
+  const SIMPAN = ['cw_hp', 'cw_antre', 'cw_luar', 'cw_pin', 'cw_kode', 'cw_jam', 'cw_jam_maks', 'cw_jam_mundur', 'cw_putus', 'cw_err_kirim'];   // jangan dihapus
   const JEDA_ULANG_MS = 5 * 60 * 1000;   // pemulihan otomatis hanya sekali per 5 menit (cegah muat ulang berulang)
   const KIRIM = 'cw_err_kirim', KIRIM_MAKS_HARI = 20;
   let siap = false;
