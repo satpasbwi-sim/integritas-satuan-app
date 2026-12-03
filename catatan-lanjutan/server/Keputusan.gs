@@ -163,6 +163,7 @@ function izinkanHpBaru_(ss, nrp, admin, jejak) {
   if (!String(rows[i][5]).trim()) return { error: 'Tidak ada HP baru yang menunggu untuk NRP ini' };
   sh.getRange(i + 2, 8).setValue('YA').setNote(jejak);
   CacheService.getScriptCache().remove('hp|' + nrp);
+  if (typeof hapusCachePantau_ === 'function') hapusCachePantau_();
   return { ok: true, nilai: 'YA', jejak: jejak };
 }
 

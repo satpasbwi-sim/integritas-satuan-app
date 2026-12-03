@@ -50,13 +50,21 @@ function terimaErrorAplikasi_(e) {
         x.siap ? 'sedang dipakai' : 'saat membuka', teks(x.hal, 100), browser];
     });
 
-    const sh = sheetErr_();
-    sh.getRange(sh.getLastRow() + 1, 1, baris.length, ERR_KOLOM.length).setValues(baris);
-    props.setProperty(kunciHari, String(nHari + baris.length));
-    if (sh.getLastRow() > ERR_MAKS_BARIS + 200) sh.deleteRows(2, sh.getLastRow() - 1 - ERR_MAKS_BARIS);
+    const lock = LockService.getScriptLock();
+    if (!lock.tryLock(10000)) return keluar({ ok: true, sibuk: true });
+    try {
+      const nSekarang = Number(props.getProperty(kunciHari) || 0);
+      if (nSekarang >= ERR_MAKS_HARI) return keluar({ ok: true, dibatasi: true });
+      const sh = sheetErr_();
+      sh.getRange(sh.getLastRow() + 1, 1, baris.length, ERR_KOLOM.length).setValues(baris);
+      props.setProperty(kunciHari, String(nSekarang + baris.length));
+      if (sh.getLastRow() > ERR_MAKS_BARIS + 200) sh.deleteRows(2, sh.getLastRow() - 1 - ERR_MAKS_BARIS);
 
-    if (daftar.some(function (x) { return x && x.jenis === 'gagal-mulai'; })) cekLonjakanGagal_(hp || nrp || 'tanpa-id');
-    return keluar({ ok: true, n: baris.length });
+      if (daftar.some(function (x) { return x && x.jenis === 'gagal-mulai'; })) cekLonjakanGagal_(hp || nrp || 'tanpa-id');
+      return keluar({ ok: true, n: baris.length });
+    } finally {
+      lock.releaseLock();
+    }
   } catch (err) {
     return keluar({ error: 'gagal mencatat' });
   }

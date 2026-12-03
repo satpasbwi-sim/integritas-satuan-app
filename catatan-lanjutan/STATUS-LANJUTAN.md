@@ -30,6 +30,14 @@ Tidak berisi kata sandi atau kode rahasia.
 | Aplikasi (GitHub Pages) | Commit `76fba4d`, cache service worker `cw-pagi-v39`. | GitHub |
 
 ## BELUM DIKERJAKAN / BELUM DIUJI
+- 3 Des 2026: **Paket 1 & Paket 2 diterapkan** (aplikasi PWA `sw v74` tayang via commit `55bbbb8`; perbaikan server **Paket 2** tersimpan di `apps-script/` & `catatan-lanjutan/server/`, menunggu tempel & deploy **Versi baru** di editor Apps Script).
+  - **Paket 1 (PWA `web/`, `cw-pagi-v74`, commit `55bbbb8`):** timeout `fetchJson()` (`AbortController`), pembaruan optimistik `kirimLapor()` + `posAt` terjaga, guard & fallback `bukaKamera()` + tombol Back/Esc overlay, hemat baterai GPS (`butuhGps`/`sesuaikanGps`), perbaikan `logout()` & login kosong & layar gagal muat, `sw.js` timeout 3 detik + fallback 5xx + banner update dalam aplikasi, perbaikan kontras dark mode, proteksi kunci `cw_jam*`/`cw_putus`/`cw_err_kirim` di `pengaman.js`, dan `shortcuts` di `manifest.json`.
+  - **Paket 2 (Server Apps Script, cadangan `apps-script/cadangan-sebelum-paket-2/`):**
+    - `Code.gs`: validasi ulang anti-dobel di dalam `LockService` pada `lapor_()` & `ceklok_()` + hapus foto yatim (`hapusFotoOrphan_`), tolak foto korup/>3 MB pada mode resmi, sanitasi formula injection (`amanTeksSel_`) pada catatan `LOG LAPOR` / `LOG CEKLOK` / `CATATAN`, lengkapi `d.nama`/`d.piket`/`d.bisaAdmin` admin di `doGet` & `auth_`, sambungkan `action=logError` di `doPost`, serta satukan `nowMs` di `getData_`.
+    - `Persetujuan.gs`: sanitasi formula injection pada kolom `KETERANGAN` di `catatPengajuan_()`.
+    - `Keputusan.gs` (juga di `catatan-lanjutan/server/`): panggil `hapusCachePantau_()` di `izinkanHpBaru_()`.
+    - `ErrorAplikasi.gs` (juga disalin ke `apps-script/` bersama `Cadangan.gs`): tambahkan `LockService` pada `terimaErrorAplikasi_()` agar aman saat lonjakan error bersamaan.
+    - [ ] **Deploy ke editor Apps Script:** tempel `Code.gs`, `Keputusan.gs`, `Persetujuan.gs`, dan buat file baru `ErrorAplikasi.gs` (serta `Cadangan.gs` bila ingin cadangan Drive otomatis) → simpan → **Terapkan → Kelola deployment → Versi baru**. Jalankan `pasangPemicuErrorAplikasi` sekali.
 - 25 Nov 2026: **Perbaikan bug prioritas tinggi & sedang diterapkan** (Apps Script **Versi 71** & **Versi 72** terpasang,
   `/exec?action=jam` terverifikasi; aplikasi GitHub Pages cache `cw-pagi-v72`, commit `c16daa4`).
   - **Prioritas tinggi (Versi 71 + `cw-pagi-v71`):** antrean offline PHL & tanpa plotting (`adaAntre()` tanpa syarat `me`),
