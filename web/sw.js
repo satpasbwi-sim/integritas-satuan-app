@@ -4,7 +4,7 @@
 // - Font Google: cache-first untuk file font (.woff2, fonts.gstatic.com) dan stale-while-revalidate untuk CSS
 //   (fonts.googleapis.com) agar tampilan konsisten offline dan cepat.
 // - Permintaan ke Apps Script (domain lain) tidak disentuh.
-const CACHE = 'cw-pagi-v76';
+const CACHE = 'cw-pagi-v77';
 const FONT_CACHE = 'cw-fonts';
 const SHELL = ['./', 'index.html', 'pengaman.js', 'app.js', 'style.css', 'config.js', 'manifest.json', 'logo.png', 'icon-192.png', 'favicon.png', 'apple-touch-icon.png'];
 const NET_TIMEOUT_MS = 3000;
@@ -43,6 +43,11 @@ function fetchDenganBatas(req, ms) {
   return fetch(req, { cache: 'no-cache', signal: ctrl.signal }).finally(() => clearTimeout(timer));
 }
 
+function simpanKeCache(e, nama, kunci, res) {
+  const copy = res.clone();
+  e.waitUntil(caches.open(nama).then((c) => c.put(kunci, copy)).catch(() => {}));
+}
+
 self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET') return;
@@ -53,9 +58,9 @@ self.addEventListener('fetch', (e) => {
     e.respondWith(
       caches.open(FONT_CACHE).then((c) =>
         c.match(req).then((hit) => hit || fetch(req).then((res) => {
-          if (res.ok) c.put(req, res.clone());
+          if (res.ok) simpanKeCache(e, FONT_CACHE, req, res);
           return res;
-        }))
+        }).catch(() => Response.error()))
       )
     );
     return;
@@ -67,9 +72,9 @@ self.addEventListener('fetch', (e) => {
       caches.open(FONT_CACHE).then((c) =>
         c.match(req).then((hit) => {
           const segar = fetch(req).then((res) => {
-            if (res.ok) c.put(req, res.clone());
+            if (res.ok) simpanKeCache(e, FONT_CACHE, req, res);
             return res;
-          }).catch(() => hit);
+          }).catch(() => hit || new Response('', { status: 503 }));
           return hit || segar;
         })
       )
@@ -82,8 +87,14 @@ self.addEventListener('fetch', (e) => {
     fetchDenganBatas(req, NET_TIMEOUT_MS)
       .then((res) => {
         if (res.ok) {
-          const copy = res.clone();
-          caches.open(CACHE).then((c) => c.put(req, copy));
+          // respons redirect pada navigasi bisa gagal di Chromium/Safari; normalkan cache navigasi ke index.html
+          if (!res.redirected) {
+            simpanKeCache(e, CACHE, req.mode === 'navigate' ? 'index.html' : req, res);
+            return res;
+          }
+          if (req.mode === 'navigate') {
+            return new Response(res.body, { status: res.status, statusText: res.statusText, headers: res.headers });
+          }
           return res;
         }
         if (res.status >= 500) {
@@ -91,6 +102,6 @@ self.addEventListener('fetch', (e) => {
         }
         return res;
       })
-      .catch(() => dariCache(req).then((hit) => hit || fetch(req)))
+      .catch(() => dariCache(req).then((hit) => hit || Response.error()))
   );
 });

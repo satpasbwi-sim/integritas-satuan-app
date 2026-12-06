@@ -40,7 +40,7 @@
     </div>
   </header>
 
-  <div id="installSheet" class="ios-sheet" hidden>
+  <div id="installSheet" class="ios-sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" hidden>
     <div class="card ios-card">
       <h2 id="sheetTitle"></h2>
       <ol id="sheetSteps"></ol>
@@ -63,15 +63,15 @@
   </section>
 
   <main id="app" hidden>
-    <div class="mode" id="mode">
-      <button data-m="lapor" id="btnModeLapor">Lapor CW</button>
-      <button data-m="ceklok" id="btnModeCeklok" hidden>Ceklok Satpas</button>
-      <button data-m="nilai" id="btnModeNilai">Nilai Saya</button>
-      <button data-m="rekapInt" id="btnModeRekapInt" hidden>Rekap Integritas</button>
-      <button data-m="pembinaan" id="btnModePembinaan" hidden>Pembinaan</button>
-      <button data-m="pantauan" id="btnModePantauan" hidden>Pantauan</button>
-      <button data-m="rekap" id="btnModeRekap" hidden>Rekap Admin</button>
-      <button data-m="adminMasuk" id="btnModeAdminMasuk" hidden>Admin</button>
+    <div class="mode" id="mode" role="tablist" aria-label="Menu utama">
+      <button type="button" data-m="lapor" id="btnModeLapor">Lapor CW</button>
+      <button type="button" data-m="ceklok" id="btnModeCeklok" hidden>Ceklok Satpas</button>
+      <button type="button" data-m="nilai" id="btnModeNilai">Nilai Saya</button>
+      <button type="button" data-m="rekapInt" id="btnModeRekapInt" hidden>Rekap Integritas</button>
+      <button type="button" data-m="pembinaan" id="btnModePembinaan" hidden>Pembinaan</button>
+      <button type="button" data-m="pantauan" id="btnModePantauan" hidden>Pantauan</button>
+      <button type="button" data-m="rekap" id="btnModeRekap" hidden>Rekap Admin</button>
+      <button type="button" data-m="adminMasuk" id="btnModeAdminMasuk" hidden>Admin</button>
     </div>
 
     <div id="laporView" hidden></div>

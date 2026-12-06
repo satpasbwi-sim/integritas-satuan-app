@@ -16,7 +16,19 @@
   let bilahTampil = false;
 
   function baca(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
-  function tulis(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* memori penuh / diblokir */ } }
+  function tulis(k, v) { try { localStorage.setItem(k, v); return localStorage.getItem(k) === v; } catch (e) { return false; } }
+  function bacaPulih() {
+    try {
+      const s = baca(PULIH) || (window.sessionStorage ? sessionStorage.getItem(PULIH) : null);
+      return JSON.parse(s || '{}') || { n: 0, t: 0 };
+    } catch (e) { return { n: 0, t: 0 }; }
+  }
+  function tulisPulih(val) {
+    const str = JSON.stringify(val);
+    let ok = tulis(PULIH, str);
+    try { if (window.sessionStorage) { sessionStorage.setItem(PULIH, str); ok = ok || sessionStorage.getItem(PULIH) === str; } } catch (e) { /* diblokir */ }
+    return ok;
+  }
 
   function teksError(err, pesan) {
     const e = err || {};
@@ -71,7 +83,11 @@
       for (let i = 0; i < localStorage.length; i++) kunci.push(localStorage.key(i));
       kunci.forEach((k) => { if (k && k.indexOf('cw_') === 0 && SIMPAN.indexOf(k) < 0 && k !== PULIH && k !== LOG) localStorage.removeItem(k); });
     } catch (e) { /* abaikan */ }
-    try { sessionStorage.clear(); } catch (e) { /* abaikan */ }
+    try {
+      const sPulih = sessionStorage.getItem(PULIH);
+      sessionStorage.clear();
+      if (sPulih) sessionStorage.setItem(PULIH, sPulih);
+    } catch (e) { /* abaikan */ }
     const tunggu = [];
     try {
       if (window.caches) tunggu.push(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== 'cw-id').map((k) => caches.delete(k)))));
@@ -97,18 +113,19 @@
       'background:#f5b301;color:#0f2341">Coba lagi</button>' +
       '<p style="opacity:.6;font-size:13px;margin-top:18px">Bila tetap gagal, laporkan ke operator.</p></div>';
     document.body.appendChild(d);
-    document.getElementById('cwCoba').onclick = () => { tulis(PULIH, JSON.stringify({ n: 0, t: 0 })); bersihkan().then(muatUlang); };
+    document.getElementById('cwCoba').onclick = () => { tulisPulih({ n: 0, t: 0 }); bersihkan().then(muatUlang); };
   }
 
   function gagalMulai(teks) {
     catat('gagal-mulai', teks);
     kirim();
-    let p = { n: 0, t: 0 };
-    try { p = JSON.parse(baca(PULIH) || '{}') || p; } catch (e) { /* data rusak */ }
+    const p = bacaPulih();
     if (!(p.n >= 1 && Date.now() - (p.t || 0) < JEDA_ULANG_MS)) {
-      tulis(PULIH, JSON.stringify({ n: (p.n || 0) + 1, t: Date.now() }));
-      bersihkan().then(muatUlang);
-      return;
+      // pastikan penanda pemulihan tersimpan sebelum reload agar tidak berputar selamanya bila storage diblokir/penuh
+      if (tulisPulih({ n: (p.n || 0) + 1, t: Date.now() })) {
+        bersihkan().then(muatUlang);
+        return;
+      }
     }
     if (document.body) layarGagal(); else document.addEventListener('DOMContentLoaded', layarGagal);
   }
@@ -164,7 +181,7 @@
       siap = true;
       kirimNanti();   // termasuk error dari pembukaan sebelumnya (mis. sesudah layar "Coba lagi")
       // berjalan normal 15 detik → penghitung pemulihan otomatis dikosongkan
-      setTimeout(() => { if (baca(PULIH)) tulis(PULIH, JSON.stringify({ n: 0, t: 0 })); }, 15000);
+      setTimeout(() => { if (bacaPulih().n) tulisPulih({ n: 0, t: 0 }); }, 15000);
     },
     log() { try { return JSON.parse(baca(LOG) || '[]'); } catch (e) { return []; } }
   };

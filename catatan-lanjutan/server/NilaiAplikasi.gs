@@ -77,6 +77,11 @@ function detailHarianApp_(kelompok, h, x) {
  * Simpan hasil satu perhitungan. info = {label, sampai: hari terakhir yang dinilai, selesai: akhir periode} (yyyy-MM-dd).
  * Dipanggil dari hitungIntegritasSatpas / hitungPenilaianCw; hasil = array {skor, baris, detail}.
  */
+function tglNilaiApp_(v, tz) {
+  if (v instanceof Date && !isNaN(v.getTime())) return Utilities.formatDate(v, tz, 'yyyy-MM-dd');
+  return String(v == null ? '' : v).trim();
+}
+
 function catatNilaiApp_(jenis, kelompok, hasil, info) {
   const K = NILAI_APP_KOLOM[kelompok];
   if (!K || !jenis || !hasil || !info || !info.sampai) return 0;
@@ -115,7 +120,7 @@ function catatNilaiApp_(jenis, kelompok, hasil, info) {
     // ganti satu grup (jenis + kelompok), kecuali yang tersimpan periodenya lebih baru
     const ganti = function (j) {
       const lama = semua.filter(function (r) { return r[0] === j && r[1] === kelompok; });
-      if (lama.length && String(lama[0][3]) > info.sampai) return false;
+      if (lama.length && tglNilaiApp_(lama[0][3], tz) > info.sampai) return false;
       // hasil tanpa satu pun orang dinilai (mis. minggu lintas bulan dihitung sesudah Ganti Bulan: hari bulan lama sudah
       // diarsip) tidak menimpa nilai yang sudah ada (kasus mingguan 26 Okt–1 Nov 2026)
       if (lama.length && !dinilai.length) return false;
@@ -146,11 +151,12 @@ function bacaNilaiApp_() {
   return sh && sh.getLastRow() >= 2 ? sh.getRange(2, 1, sh.getLastRow() - 1, NILAI_APP_HEADER.length).getValues() : [];
 }
 
-function barisNilaiApp_(r, hariIni) {
+function barisNilaiApp_(r, hariIni, tz) {
   const json = function (s, bawaan) { try { return JSON.parse(s) || bawaan; } catch (e) { return bawaan; } };
+  const sampai = tglNilaiApp_(r[3], tz || SpreadsheetApp.getActive().getSpreadsheetTimeZone());
   return {
-    nama: String(r[5]), nrp: String(r[4]), periode: String(r[2]), sampai: String(r[3]),
-    sementara: String(r[3]) >= hariIni && !/· final/.test(String(r[2])),
+    nama: String(r[5]), nrp: String(r[4]), periode: String(r[2]), sampai: sampai,
+    sementara: sampai >= hariIni && !/· final/.test(String(r[2])),
     skor: Number(r[6]), predikat: String(r[7]), peringkat: r[8] === '' ? null : Number(r[8]), jumlah: Number(r[9]),
     unsur: json(r[10], []).map(function (u) { return { n: u[0], v: u[1] }; }), catatan: json(r[11], []),
     diperbarui: String(r[12]), detail: json(r[13], {})
@@ -175,7 +181,7 @@ function nilaiSaya_(who) {
   Object.keys(JENIS_APP).forEach(function (jenis) {
     let r = null;
     urutan.some(function (k) { r = rows.find(function (x) { return x[0] === JENIS_APP[jenis] && x[1] === k && milik(x); }) || null; return !!r; });
-    out[jenis] = r ? barisNilaiApp_(r, hariIni) : null;
+    out[jenis] = r ? barisNilaiApp_(r, hariIni, tz) : null;
     // berapa orang yang juga bernilai 100 di periode & kelompok yang sama
     if (r) out[jenis].jumlah100 = rows.filter(function (x) { return x[0] === r[0] && x[1] === r[1] && Number(x[6]) >= 100; }).length;
   });
@@ -233,7 +239,7 @@ function rekapIntegritas_() {
     ['satpas'].forEach(function (k) {
       const isi = rows.filter(function (r) { return r[0] === JENIS_APP[jenis] && r[1] === k; })
         .map(function (r) {
-          const b = barisNilaiApp_(r, hariIni);
+          const b = barisNilaiApp_(r, hariIni, tz);
           b.phl = /^PHL$/i.test(String(pangkat[normIdSatpas_(b.nrp)] || '').trim());
           return b;
         })

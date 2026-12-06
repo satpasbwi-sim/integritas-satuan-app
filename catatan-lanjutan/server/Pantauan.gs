@@ -203,7 +203,7 @@ function pantauBarisPos_(ss, rows, peserta) {
   peserta.anggota.forEach(function (a) {
     if (tercantum[normNama_(a.nama)] || pengawas_(a.nrp)) return;
     try {
-      let p = barisPiket_(ss, a.nama);
+      let p = barisPiket_(ss, a.nama, a.nrp);
       if (!p.no && !p.alasan) p = barisPatwal_(ss, a.nrp);
       if (!p.no && !p.alasan) p = barisLaka_(ss, a.nrp, a.nama);
       if (p.no) (out[String(p.no)] = out[String(p.no)] || []).push(a.nama);
