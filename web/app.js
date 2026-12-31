@@ -1916,7 +1916,8 @@
     }
     if (data.cwLibur) {
       v.innerHTML = '<section class="card"><h2 class="t">Hari ini libur CW Pagi</h2>' +
-        '<p class="sub">CW Pagi hanya Senin–Jumat, jadi Sabtu dan Minggu tidak perlu lapor dan tidak dinilai.' +
+        '<p class="sub">' + (data.cwLiburKet ? esc(data.cwLiburKet) + '. Tidak perlu lapor dan tidak dinilai.'
+          : 'CW Pagi hanya Senin–Jumat, jadi Sabtu dan Minggu tidak perlu lapor dan tidak dinilai.') +
         (data.ceklok ? ' Absen dinas kantor tetap lewat tab <b>Ceklok Satpas</b>.' : '') + '</p>' +
         '<div class="switch" style="margin-top:14px">' + gantiBtn() + '</div></section>';
       if (!butuhGps()) hentikanGps();

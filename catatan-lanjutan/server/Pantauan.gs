@@ -151,7 +151,7 @@ const PANTAU_URUT_CW = ['belum', 'nihil', 'datang', 'nanti', 'tidak', 'tinggal',
 function pantauCwHariIni_(ss, tz, now, peserta) {
   const tgl = Utilities.formatDate(now, tz, 'yyyy-MM-dd');
   const ringkas = { datang: 0, selesai: 0, terlambat: 0, belum: 0, tidak: 0, total: 0 };
-  if (cwLibur_(tgl)) return { libur: 'Sabtu / Minggu: tidak ada CW Pagi', ringkas: ringkas, baris: [] };
+  if (cwLibur_(tgl)) return { libur: (cwLiburKet_(tgl) || 'Sabtu / Minggu') + ': tidak ada CW Pagi', ringkas: ringkas, baris: [] };
   const day = todayInSheet_(ss, now);
   if (!day) return { libur: 'Sheet ABSENSI bukan bulan berjalan (Ganti Bulan belum dijalankan)', ringkas: ringkas, baris: [] };
   const d = getData_(day, null);
