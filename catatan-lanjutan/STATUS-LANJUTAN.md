@@ -1,6 +1,6 @@
 # Status terkini – Aplikasi CW Pagi / Ceklok Satpas
 
-Diperbarui **31 Des 2026**. Aturan kerja & peta berkas: `CLAUDE.md`. Riwayat rinci: `ARSIP-RIWAYAT.md` (cari kata kunci, jangan dibaca utuh).
+Diperbarui **1 Jan 2027**. Aturan kerja & peta berkas: `CLAUDE.md`. Riwayat rinci: `ARSIP-RIWAYAT.md` (cari kata kunci, jangan dibaca utuh).
 
 ## Keadaan sekarang
 - Server Apps Script **Versi 78**; isi `apps-script/` di laptop sama dengan yang terpasang (dibandingkan 31 Des 2026).
@@ -16,6 +16,13 @@ Diperbarui **31 Des 2026**. Aturan kerja & peta berkas: `CLAUDE.md`. Riwayat rin
 - Pengaman: satu NRP satu HP, izin/tugas mendadak/lembur perlu persetujuan, tanda jam server, pola GPS, laporan tertunda diputuskan atasan.
 - Jadwal piket BM dibaca dari sheet `DATA_APP`; pemicu berat dipecah menjadi rantai tahap agar tidak Waktu Habis.
 - Antrean foto offline, pemeriksaan otomatis sebelum tayang, laporan error dari HP ke server, rollback (README "Pengaman otomatis").
+
+## Desain baru (sudah dikodekan, BELUM tayang, menunggu persetujuan pemilik)
+- Ada di cabang `claude/project-thread-0paklm` (`web/`, cache `cw-pagi-v80`). `main` dan folder `web/` di laptop masih v79.
+- Pemilik menyetujui gambar 16 layar pada 1 Jan 2027. Contohnya di Subframe: https://app.subframe.com/899216a01be6.
+- Aturan lapor, nilai, dan server tidak berubah. 15 pemeriksaan otomatis lolos; belum dicoba di HP atau akun sungguhan.
+- Untuk menayangkan (setelah pemilik setuju): gabungkan cabang ke `main`, lalu samakan `web/` di laptop.
+- Teks berjalan di bawah layar dihapus; susunan menu dijelaskan di README "Susunan tampilan".
 
 ## Langkah berikutnya
 1. [ ] **Pemilik:** jalankan menu 📅 Ganti Bulan di spreadsheet CW Pagi, 1 Januari 2027 atau sesudahnya. Nilai Desember dihitung ulang

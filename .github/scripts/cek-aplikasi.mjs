@@ -325,6 +325,8 @@ await uji('Pengawas Mode Gelap (Rekap Integritas, Pembinaan, Pantauan)', {
     // uji pindah sub-bagian Pantauan
     for (const tab of ['pola', 'foto', 'setuju', 'hari']) {
       const btn = page.locator('#pantauanView button[data-j="' + tab + '"]');
+      // desain 2027: sub-bagian dibuka dari layar utama Pantauan, kembali lewat tombol "Pantauan"
+      if (!(await btn.count()) && appJs.includes('wk-daftar')) await page.click('#pantauanView .kembali');
       if (await btn.count()) await btn.click();
     }
     return '';
