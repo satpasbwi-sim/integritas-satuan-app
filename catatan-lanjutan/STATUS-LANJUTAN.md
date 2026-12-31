@@ -32,9 +32,9 @@ Tidak berisi kata sandi atau kode rahasia.
 ## BELUM DIKERJAKAN / BELUM DIUJI
 - 31 Des 2026: **Pemeriksaan menjelang ganti tahun** (server online = salinan laptop Versi 77, situs = commit `19a2c33`, uji browser 7 skenario lolos).
   - [x] `LIBUR SATPAS`: ditambah 26 tanggal libur nasional & cuti bersama 2027 (SKB 3 Menteri, sumber Setneg & Kemenko PMK). Sebelumnya hanya sampai 25/12/2026.
-  - [ ] **Pembinaan.gs: minggu terpotong akhir bulan** (`gabungMingguPembinaan_`). Dua baris RIWAYAT untuk minggu yang sama kini digabung (rata-rata tertimbang hari dinilai); dulu baris terakhir menang sehingga daftar Pembinaan bisa kosong. **Hanya di laptop, belum dipasang di Apps Script.** Cadangan: `apps-script/cadangan-sebelum-minggu-terpotong/`.
-  - [ ] Ganti Bulan Desember → Januari: 1 Januari 2027 sebelum 06.00 (bulan lalu baru dijalankan 1 Des 19.16, jadi pagi itu Lapor CW tertutup).
-  - [ ] **Libur nasional = libur Lapor CW** (keputusan pemilik 31 Des 2026): `cwLibur_` juga membaca `LIBUR SATPAS` (`liburNasionalCw_`, ModeResmi.gs; Code.gs, Pantauan.gs, IntegritasHarian.gs; aplikasi `cw-pagi-v78`). **Hanya di laptop, belum dipasang / ditayangkan.** Cadangan: `apps-script/cadangan-sebelum-cw-libur-nasional/`.
+  - [x] **Pembinaan.gs: minggu terpotong akhir bulan** (`gabungMingguPembinaan_`). Dua baris RIWAYAT untuk minggu yang sama kini digabung (rata-rata tertimbang hari dinilai); dulu baris terakhir menang sehingga daftar Pembinaan bisa kosong. **Terpasang di Apps Script Versi 78** (31 Des 2026). Cadangan: `apps-script/cadangan-sebelum-minggu-terpotong/`.
+  - [ ] Ganti Bulan Desember → Januari: 1 Januari 2027 atau sesudahnya (aplikasi sedang tidak dipakai; bulan lalu baru dijalankan 1 Des 19.16, jadi pagi itu Lapor CW tertutup).
+  - [x] **Libur nasional = libur Lapor CW** (keputusan pemilik 31 Des 2026): `cwLibur_` juga membaca `LIBUR SATPAS` (`liburNasionalCw_`, ModeResmi.gs; Code.gs, Pantauan.gs, IntegritasHarian.gs; aplikasi `cw-pagi-v78`). **Terpasang di Apps Script Versi 78**, aplikasi `cw-pagi-v78` ditayangkan lewat `main` (31 Des 2026). Cadangan: `apps-script/cadangan-sebelum-cw-libur-nasional/`.
   - [ ] ANGGOTA baris terakhir tanpa NRP dan ejaannya beda dengan ABSENSI no. 1: anggota itu belum bisa login.
   - Pemilik menyampaikan 31 Des 2026: aplikasi **sementara tidak digunakan** (LOG LAPOR Desember kosong, Ceklok hanya 3 orang).
 - 7 Des 2026: **Audit & perbaikan menyeluruh PWA (`cw-pagi-v77`), Apps Script (Versi 77), dan spreadsheet `Absensi Satpas'26`**:
