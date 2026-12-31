@@ -82,6 +82,7 @@ function bacaRiwayatPembinaan_(nilai) {
     }
     out.push({
       nrp, senin, skor, unsur,
+      periode: String(v[k.minggu] || '').trim(),
       nama: k.nama >= 0 ? String(v[k.nama] || '').trim() : nrp,
       pokja: k.pokja >= 0 ? String(v[k.pokja] || '').trim() : '',
       predikat: k.predikat >= 0 ? String(v[k.predikat] || '').trim() : '',
@@ -92,12 +93,36 @@ function bacaRiwayatPembinaan_(nilai) {
   return out;
 }
 
+// Minggu yang terpotong akhir bulan tersimpan dua baris (mis. "28 – 31 Desember" & "28 Desember – 3 Januari", yang kedua
+// hanya berisi hari bulan baru). Digabung jadi satu: skor & unsur rata-rata tertimbang hari dinilai, hari dijumlahkan.
+// Periode yang persis sama dua kali: baris terakhir yang dipakai.
+function gabungMingguPembinaan_(baris) {
+  const unik = {}, minggu = {};
+  baris.forEach((b) => { unik[b.nrp + '|' + b.senin + '|' + (b.periode || '')] = b; });
+  Object.keys(unik).forEach((x) => { const b = unik[x], g = b.nrp + '|' + b.senin; (minggu[g] = minggu[g] || []).push(b); });
+  return Object.keys(minggu).map((g) => {
+    const p = minggu[g], akhir = p[p.length - 1];
+    if (p.length < 2 || p.some((b) => b.hari == null)) return akhir;
+    const isi = p.filter((b) => b.hari > 0);
+    if (!isi.length) return akhir;
+    const rata = (ambil) => {
+      const ada = isi.filter((b) => ambil(b) != null), n = ada.reduce((a, b) => a + b.hari, 0);
+      return n ? Math.round(ada.reduce((a, b) => a + ambil(b) * b.hari, 0) / n * 10) / 10 : null;
+    };
+    const unsur = {};
+    isi.forEach((b) => Object.keys(b.unsur || {}).forEach((u) => { unsur[u] = rata((x) => (x.unsur || {})[u]); }));
+    const utama = isi.reduce((a, b) => (b.hari > a.hari ? b : a));   // predikat dari bagian yang harinya terbanyak
+    return Object.assign({}, akhir, { skor: rata((b) => b.skor), unsur: unsur, predikat: utama.predikat,
+      hari: isi.reduce((a, b) => a + b.hari, 0), catatan: isi.reduce((a, b) => a.concat(b.catatan || []), []) });
+  });
+}
+
 // inti aturan (tanpa SpreadsheetApp, bisa diuji terpisah)
 function hitungPembinaan_(baris, minTurun, minHari) {
   minTurun = minTurun == null ? PEMBINAAN_MIN_TURUN : minTurun;
   minHari = minHari == null ? PEMBINAAN_MIN_HARI : minHari;
   const per = {};
-  baris.forEach((b) => { (per[b.nrp] = per[b.nrp] || {})[b.senin] = b; });   // minggu sama dua kali: baris terakhir
+  gabungMingguPembinaan_(baris).forEach((b) => { (per[b.nrp] = per[b.nrp] || {})[b.senin] = b; });
   const semuaSenin = Object.keys(baris.reduce((o, b) => { o[b.senin] = 1; return o; }, {})).sort();
   const daftar = [];
   Object.keys(per).forEach((nrp) => {
