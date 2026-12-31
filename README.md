@@ -501,6 +501,15 @@ dalam lingkaran berwarna, predikat, **peringkat** (mis. "Peringkat 3 dari 24"), 
   yang menimpa); perhitungan tanpa hari dinilai (mis. sesudah reset uji coba) juga tidak menimpa.
 - Catatan teknis ("skor dari unsur yang ada datanya saja", dll.) tidak ditampilkan ke anggota.
 
+## Susunan tampilan (desain 2027)
+
+- Menu ada di bawah layar. Admin melihat Harian, Pantauan, Pembinaan, Rekap, dan **Lainnya**; Lapor CW, Ceklok Satpas, dan
+  Nilai Saya milik admin dibuka lewat **Lainnya**. Tombol **Muat ulang** ada di bagian bawah halaman.
+- Lapor dan Ceklok memakai satu tombol utama: **Buka kamera** sampai foto ada, lalu berubah menjadi tombol kirim.
+- Layar utama **Pantauan** menampilkan jumlah yang perlu tindakan (Persetujuan, Cek foto, Lokasi mencurigakan). Ketuk salah
+  satu untuk membukanya. Daftar anggota hanya memuat yang perlu dilihat; **Lihat semua** membuka seluruhnya.
+- Warna gelap mengikuti pengaturan HP. Contoh desain ada di Subframe (tautan di STATUS-LANJUTAN).
+
 ## Aturan khusus per NRP (AturanKhusus.gs)
 
 | Daftar | NRP | Aturan |

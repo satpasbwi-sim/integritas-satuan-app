@@ -20,25 +20,17 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <header class="hero">
-    <div class="hero-inner">
-      <div class="brand">
-        <img class="emblem" src="logo.png" width="72" height="72" decoding="async" alt="Logo Integritas Satuan Lalu Lintas">
-        <div>
-          <h1>Laporan Integritas</h1>
-        </div>
-      </div>
-      <div id="installBar" class="install" hidden>
-        <img src="icon-192.png" width="36" height="36" decoding="async" alt="">
-        <div class="install-text">
-          <b>Pasang aplikasi di HP</b>
-          <span id="installHint">Buka langsung dari layar utama, tanpa browser.</span>
-        </div>
-        <button id="btnInstall" type="button" class="btn install-btn">Pasang</button>
-        <button id="btnInstallClose" type="button" class="install-close" aria-label="Tutup">×</button>
-      </div>
+  <div class="atas">
+  <div id="installBar" class="install" hidden>
+    <img src="icon-192.png" width="36" height="36" decoding="async" alt="">
+    <div class="install-text">
+      <b>Pasang aplikasi di HP</b>
+      <span id="installHint">Buka langsung dari layar utama, tanpa browser.</span>
     </div>
-  </header>
+    <button id="btnInstall" type="button" class="btn install-btn">Pasang</button>
+    <button id="btnInstallClose" type="button" class="install-close" aria-label="Tutup">×</button>
+  </div>
+  </div>
 
   <div id="installSheet" class="ios-sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" hidden>
     <div class="card ios-card">
@@ -50,29 +42,34 @@
   </div>
 
   <section id="login" class="login" hidden>
-    <div class="card login-card">
-      <svg class="lock" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10V7a5 5 0 0 1 10 0v3h1a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2zm2 0h6V7a3 3 0 0 0-6 0z" fill="currentColor"/></svg>
-      <p class="muted">Masukkan <b>NRP</b> Anda untuk masuk.</p>
+    <div class="login-merek">
+      <img src="logo.png" width="128" height="128" decoding="async" alt="Logo Integritas Satuan Lalu Lintas">
+      <h1>Laporan Integritas</h1>
+      <p>Satlantas Polresta Banyuwangi</p>
+    </div>
+    <div class="login-isi">
       <div class="pin-wrap">
-        <input id="pin" type="password" inputmode="numeric" autocomplete="off" placeholder="NRP" aria-label="NRP">
+        <input id="pin" type="password" inputmode="numeric" autocomplete="off" placeholder="Ketik NRP" aria-label="NRP">
         <button id="btnPinToggle" type="button" class="pin-toggle" aria-label="Tampilkan NRP" aria-pressed="false">Lihat</button>
       </div>
-      <button id="btnLogin" type="button" class="btn primary block">Masuk</button>
       <p id="loginMsg" class="msg" role="alert" aria-live="assertive"></p>
+      <button id="btnLogin" type="button" class="btn utama">Masuk</button>
+      <p class="login-ket">Satu NRP hanya untuk satu HP. Bila ganti HP, hubungi admin.</p>
     </div>
   </section>
 
   <main id="app" hidden>
-    <div class="mode" id="mode" role="tablist" aria-label="Menu utama">
-      <button type="button" data-m="lapor" id="btnModeLapor">Lapor CW</button>
-      <button type="button" data-m="ceklok" id="btnModeCeklok" hidden>Ceklok Satpas</button>
-      <button type="button" data-m="nilai" id="btnModeNilai">Nilai Saya</button>
-      <button type="button" data-m="rekapInt" id="btnModeRekapInt" hidden>Rekap Integritas</button>
-      <button type="button" data-m="pembinaan" id="btnModePembinaan" hidden>Pembinaan</button>
-      <button type="button" data-m="pantauan" id="btnModePantauan" hidden>Pantauan</button>
-      <button type="button" data-m="rekap" id="btnModeRekap" hidden>Rekap Admin</button>
-      <button type="button" data-m="adminMasuk" id="btnModeAdminMasuk" hidden>Admin</button>
-    </div>
+    <nav class="mode" id="mode" aria-label="Menu utama">
+      <button type="button" data-m="lapor" id="btnModeLapor" class="pribadi"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="isi" d="M12 21.5s7-6.6 7-12a7 7 0 0 0-14 0c0 5.4 7 12 7 12z"/><circle class="lubang" cx="12" cy="9.5" r="2.5"/></svg>Lapor CW</button>
+      <button type="button" data-m="ceklok" id="btnModeCeklok" class="pribadi" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle class="isi" cx="12" cy="12" r="8.5"/><path class="lubang" d="M12 7.5V12l3 2"/></svg>Ceklok Satpas</button>
+      <button type="button" data-m="nilai" id="btnModeNilai" class="pribadi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-7M12 20V4M19 20v-11"/></svg>Nilai Saya</button>
+      <button type="button" data-m="rekap" id="btnModeRekap" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect class="isi" x="4" y="3" width="16" height="18" rx="2.5"/><path class="lubang" d="M8 9h8M8 13h8M8 17h5"/></svg>Harian</button>
+      <button type="button" data-m="pantauan" id="btnModePantauan" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path class="isi" d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle class="lubang" cx="12" cy="12" r="2.8"/></svg>Pantauan</button>
+      <button type="button" data-m="pembinaan" id="btnModePembinaan" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6l6 7 4-3 6 8M20 13v5h-5"/></svg>Pembinaan</button>
+      <button type="button" data-m="rekapInt" id="btnModeRekapInt" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-7M12 20V4M19 20v-11"/></svg>Rekap</button>
+      <button type="button" data-m="adminMasuk" id="btnModeAdminMasuk" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect class="isi" x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></svg>Admin</button>
+      <button type="button" id="btnLainnya" aria-expanded="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>Lainnya</button>
+    </nav>
 
     <div id="laporView" hidden></div>
     <div id="ceklokView" hidden></div>
@@ -83,30 +80,30 @@
     <div id="adminMasukView" hidden></div>
 
     <div id="rekapView" hidden>
-    <section class="card">
+    <header class="kepala">
+      <div><h2>Rekap Admin</h2><small id="progress"></small></div>
+      <button id="btnLogout" type="button" class="link muted-link">Keluar</button>
+    </header>
+    <section class="waktu">
       <div class="date-row">
-        <button class="icon-btn" id="prevDay" aria-label="Hari sebelumnya">‹</button>
+        <button class="icon-btn" id="prevDay" aria-label="Hari sebelumnya"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
         <div class="date-mid">
           <b id="dateLabel">Memuat…</b>
           <select id="day" aria-label="Pilih tanggal"></select>
         </div>
-        <button class="icon-btn" id="nextDay" aria-label="Hari berikutnya">›</button>
+        <button class="icon-btn" id="nextDay" aria-label="Hari berikutnya"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
       </div>
       <div class="top">
-        <div class="h"><b id="sumH">0</b><span>Hadir</span></div>
-        <div class="t"><b id="sumT">0</b><span>Tidak hadir</span></div>
+        <div><b id="sumH">0</b><span>Hadir</span></div>
+        <div><b id="sumT">0</b><span>Tidak hadir</span></div>
         <div class="k"><b id="sumK">0</b><span>Belum diisi</span></div>
-      </div>
-      <div class="top-foot">
-        <span id="progress" class="muted"></span>
-        <span><button id="btnReload" class="link muted-link">⟳ Muat ulang</button> · <button id="btnLogout" class="link muted-link">Keluar</button></span>
       </div>
     </section>
 
     <div id="simpulList"></div>
 
     <section class="card wa">
-      <h2>Teks Laporan WhatsApp</h2>
+      <h2>Laporan WhatsApp</h2>
       <label class="opt"><input type="checkbox" id="onlyTH"> Ringkas: hanya tulis yang tidak hadir / ada catatan</label>
       <textarea id="waText" rows="14" readonly></textarea>
       <div class="actions">
@@ -114,6 +111,7 @@
         <a class="btn wa-btn" id="btnWa" target="_blank" rel="noopener noreferrer">Kirim ke WhatsApp</a>
       </div>
     </section>
+    <button id="btnReload" type="button" class="tautan">Muat ulang</button>
     </div>
   </main>
 
@@ -122,14 +120,6 @@
     <button type="button" class="btn primary" id="btnSave">Simpan</button>
   </footer>
   <div id="toast" role="status" aria-live="polite" hidden></div>
-
-  <!-- running text di bawah layar; isi digandakan agar geraknya menyambung tanpa jeda -->
-  <div class="ticker" aria-label="Satpas Polresta Banyuwangi">
-    <div class="ticker-track" aria-hidden="true">
-      <span>Satpas Polresta Banyuwangi</span><span>Satpas Polresta Banyuwangi</span><span>Satpas Polresta Banyuwangi</span><span>Satpas Polresta Banyuwangi</span>
-      <span>Satpas Polresta Banyuwangi</span><span>Satpas Polresta Banyuwangi</span><span>Satpas Polresta Banyuwangi</span><span>Satpas Polresta Banyuwangi</span>
-    </div>
-  </div>
 
   <script src="pengaman.js"></script>
   <script src="config.js"></script>
