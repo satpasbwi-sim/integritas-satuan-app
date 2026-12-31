@@ -306,7 +306,7 @@ await uji('Anggota PHL Satpas (khusus Ceklok)', {
 // Skenario 5: Pengawas (Rekap Integritas · Pembinaan · Pantauan) dalam Mode Gelap + layar desktop
 await uji('Pengawas Mode Gelap (Rekap Integritas, Pembinaan, Pantauan)', {
   ctxOpsi: { colorScheme: 'dark', viewport: { width: 1024, height: 800 } },
-  siapkan: () => { localStorage.setItem('cw_pin', '86071494'); },
+  siapkan: () => { localStorage.setItem('cw_pin', '33333333'); },
   jawab: (act) => {
     if (act === 'rekap') return REKAP_MOCK;
     if (act === 'pembinaan') return PEMBINAAN_MOCK;
@@ -333,7 +333,7 @@ await uji('Pengawas Mode Gelap (Rekap Integritas, Pembinaan, Pantauan)', {
 
 // Skenario 6: Admin (Rekap Admin, edit status, teks WhatsApp)
 await uji('Admin (Rekap Admin & teks WA)', {
-  siapkan: () => { localStorage.setItem('cw_pin', '87040654'); localStorage.setItem('cw_kode', 'rahasia'); },
+  siapkan: () => { localStorage.setItem('cw_pin', '44444444'); localStorage.setItem('cw_kode', 'rahasia'); },
   jawab: (act) => {
     if (act === 'jam') return { serverMs: Date.now(), jamTanda: Date.now() + '.0123456789abcdef01234567', now: 375 };
     if (act === 'nilai') return NILAI_MOCK;

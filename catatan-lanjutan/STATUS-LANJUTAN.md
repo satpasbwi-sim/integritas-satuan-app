@@ -4,9 +4,8 @@ Diperbarui **31 Des 2026**. Aturan kerja & peta berkas: `CLAUDE.md`. Riwayat rin
 
 ## Keadaan sekarang
 - Server Apps Script **Versi 78**; isi `apps-script/` di laptop sama dengan yang terpasang (dibandingkan 31 Des 2026).
-- Aplikasi **`cw-pagi-v78`** tayang di GitHub Pages dari cabang `main`.
-- **`cw-pagi-v79` siap, BELUM tayang**: cabang lokal `claude/project-thread-0heyna` (belum di-push). Isi: 8 perbaikan gangguan lapangan
-  (README bagian 11). Hanya `web/` dan uji, server tidak berubah. 15 skenario uji lolos.
+- Aplikasi **`cw-pagi-v79`** tayang di GitHub Pages dari cabang `main` (31 Des 2026): 8 perbaikan gangguan lapangan (README bagian 11), belum
+  dicoba di HP anggota. NRP anggota sudah dihapus dari README dan berkas uji; masih ada di riwayat git lama.
 - Pemilik menyampaikan aplikasi **sementara tidak digunakan**. Data Desember yang kosong bukan kerusakan.
 - `UJI_COBA = true`: hanya anggota di `NRP_RESMI` (ModeResmi.gs) yang resmi sejak 26 Okt 2026; data anggota lain direset ±19.00.
 
@@ -19,7 +18,6 @@ Diperbarui **31 Des 2026**. Aturan kerja & peta berkas: `CLAUDE.md`. Riwayat rin
 - Antrean foto offline, pemeriksaan otomatis sebelum tayang, laporan error dari HP ke server, rollback (README "Pengaman otomatis").
 
 ## Langkah berikutnya
-0. [ ] **Menunggu persetujuan pemilik:** gabungkan cabang di atas ke `main` lalu push (menayangkan v79).
 1. [ ] **Pemilik:** jalankan menu 📅 Ganti Bulan di spreadsheet CW Pagi, 1 Januari 2027 atau sesudahnya. Nilai Desember dihitung ulang
    tanpa 24 dan 25 Desember.
 2. [ ] **Menunggu jawaban pemilik:** jeda penilaian otomatis selama aplikasi tidak dipakai? Sekarang anggota tetap mendapat skor 0.
