@@ -37,6 +37,14 @@
   // izin HP baru dari operator. navigator.storage.persist() meminta browser tidak menghapus data saat memori penuh.
   let HP_ID = load('cw_hp');
   const HP_DB = 'cw-id', HP_KUNCI = './__cw_hp';
+  // Penyimpanan HP kadang macet (permintaan tidak pernah dijawab, dikenal di iPhone): jangan ditunggu selamanya
+  const SIMPAN_TUNGGU_MS = 3000;
+  function batasTunggu(janji, cadangan) {
+    return new Promise((selesai) => {
+      const t = setTimeout(() => selesai(cadangan), SIMPAN_TUNGGU_MS);
+      janji.then((v) => { clearTimeout(t); selesai(v); }, () => { clearTimeout(t); selesai(cadangan); });
+    });
+  }
   function idbHp(tulis) {
     return new Promise((selesai) => {
       let done = false;
@@ -72,16 +80,19 @@
   }
   const sahHp = (x) => /^hp-[\w-]{6,60}$/.test(String(x || '')) ? String(x) : '';
   const hpSiap = (async function () {
-    if (!sahHp(HP_ID)) HP_ID = sahHp(await idbHp()) || sahHp(await cacheHp()) ||
+    if (!sahHp(HP_ID)) HP_ID = sahHp(await batasTunggu(idbHp(), '')) || sahHp(await batasTunggu(cacheHp(), '')) ||
       'hp-' + (window.crypto && crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
     store('cw_hp', HP_ID);
-    await Promise.all([idbHp(HP_ID), cacheHp(HP_ID)]);
-    try { if (navigator.storage && navigator.storage.persist) await navigator.storage.persist(); } catch (e) { /* tidak didukung */ }
+    await batasTunggu(Promise.all([idbHp(HP_ID), cacheHp(HP_ID)]));
+    // tidak ditunggu: sebagian browser menampilkan pertanyaan izin dulu
+    try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); } catch (e) { /* tidak didukung */ }
     return HP_ID;
   })();
 
   // data terakhir disimpan di HP agar Lapor CW langsung tampil saat dibuka, lalu diperbarui dari server
-  function tglLokal() { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }
+  // tanggal & jam selalu WIB (UTC+7), bukan zona HP: HP di dekat Selat Bali bisa menangkap jam WITA dari menara Bali
+  function waktuWib() { return new Date(Date.now() + 7 * 3600000); }   // dibaca dengan getUTC…()
+  function tglLokal() { const d = waktuWib(); return d.getUTCFullYear() + '-' + (d.getUTCMonth() + 1) + '-' + d.getUTCDate(); }
   function simpanCache(d) { store('cw_data', JSON.stringify({ pin, tgl: tglLokal(), d })); }
   function bacaCache() {
     try {
@@ -98,7 +109,16 @@
   const ANTRE_DB = 'cw-antre';
   const ANTRE_STORE = 'items';
   let mengirimAntre = false;
-  let pesanAntre = '';   // laporan tertunda yang ditolak server (mis. terlambat), ditampilkan sampai ditutup
+  // laporan tertunda yang ditolak server / tidak sempat terkirim: disimpan di HP per NRP, ditampilkan sampai ditutup
+  const PESAN_ANTRE = 'cw_pesan_antre';
+  let pesanAntre = '';
+  function bacaPesanAntre() { try { return JSON.parse(load(PESAN_ANTRE) || '{}') || {}; } catch (e) { return {}; } }
+  function aturPesanAntre(nrp, teks) {
+    const p = bacaPesanAntre();
+    if (teks) p[nrp] = teks; else delete p[nrp];
+    store(PESAN_ANTRE, JSON.stringify(p));
+    if (nrp === pin) pesanAntre = teks;
+  }
   let antreSeq = Date.now();
   let antreDb = null;
   function bacaAntreLs() {
@@ -114,9 +134,16 @@
   // cermin di memori agar fungsi tampilan (laporOf, ckHari, antreHtml) tetap sinkron
   let antreCache = bacaAntreLs();
   function bacaAntre() { return antreCache; }
-  function idbAntreBuka() {
+  let antreMacet = false;   // pernah tidak menjawab: langsung pakai localStorage sampai basis data terbuka
+  async function idbAntreBuka() {
+    if (antreDb || antreMacet) return antreDb;
+    const db = await batasTunggu(idbAntreBukaAsli(), 'macet');
+    if (db !== 'macet') return db;
+    antreMacet = true;
+    return null;
+  }
+  function idbAntreBukaAsli() {
     return new Promise((selesai) => {
-      if (antreDb) return selesai(antreDb);
       if (typeof indexedDB === 'undefined') return selesai(null);
       try {
         const req = indexedDB.open(ANTRE_DB, 1);
@@ -128,6 +155,7 @@
         req.onblocked = () => selesai(null);
         req.onsuccess = () => {
           antreDb = req.result;
+          antreMacet = false;
           antreDb.onclose = () => { antreDb = null; };
           selesai(antreDb);
         };
@@ -171,7 +199,7 @@
   const antreSiap = (async function () {
     const db = await idbAntreBuka();
     if (!db) return antreCache;
-    const dariDb = await idbAntreBacaSemua(db);
+    const dariDb = await batasTunggu(idbAntreBacaSemua(db), null);
     if (!dariDb) return antreCache;
     const ls = bacaAntreLs();
     const peta = new Map();
@@ -185,7 +213,7 @@
     });
     let migrasiOk = true;
     for (const rec of baruKeDb) {
-      if (!(await idbAntreSimpanItem(db, rec))) migrasiOk = false;
+      if (!(await batasTunggu(idbAntreSimpanItem(db, rec), false))) migrasiOk = false;
     }
     if (ls.length && migrasiOk) {
       try { localStorage.removeItem(ANTRE); } catch (e) { /* abaikan */ }
@@ -200,7 +228,7 @@
     await antreSiap;
     const rec = Object.assign({ id: item.body.idKirim, seq: ++antreSeq }, item);
     const db = await idbAntreBuka();
-    if (db && (await idbAntreSimpanItem(db, rec))) {
+    if (db && (await batasTunggu(idbAntreSimpanItem(db, rec), false))) {
       antreCache = antreCache.filter((x) => x.body.idKirim !== rec.id).concat([rec]);
       return true;
     }
@@ -216,17 +244,27 @@
   async function buangAntre(id) {
     antreCache = antreCache.filter((x) => x.body.idKirim !== id);
     const db = await idbAntreBuka();
-    if (db) await idbAntreHapusIds(db, [id]);
+    if (db) await batasTunggu(idbAntreHapusIds(db, [id]), false);
     if (load(ANTRE)) tulisAntreLs(bacaAntreLs().filter((x) => x.body.idKirim !== id));
   }
   async function bersihkanAntreLama() {
     await antreSiap;
     const hari = tglLokal();
-    const lama = antreCache.filter((x) => x.tgl !== hari).map((x) => x.body.idKirim);
+    const buang = antreCache.filter((x) => x.tgl !== hari), lama = buang.map((x) => x.body.idKirim);
     if (!lama.length) return;
     antreCache = antreCache.filter((x) => x.tgl === hari);
+    // beri tahu anggota: tanpa ini ia mengira laporannya sudah tercatat
+    const per = {};
+    buang.forEach((x) => {
+      const t = String(x.tgl || '').split('-');
+      (per[x.pin] = per[x.pin] || []).push((x.jenis === 'ceklok' ? 'Ceklok ' : 'Lapor ') + (x.tahap || '') + ' ' + (x.jam || '') +
+        (t.length === 3 ? ' (' + t[2] + '/' + t[1] + ')' : ''));
+    });
+    Object.keys(per).forEach((nrp) => aturPesanAntre(nrp, per[nrp].join(', ') +
+      ' tidak sempat terkirim sampai ganti hari, kemungkinan tidak tercatat di server'));
+    segarkanLapor();
     const db = await idbAntreBuka();
-    if (db) await idbAntreHapusIds(db, lama);
+    if (db) await batasTunggu(idbAntreHapusIds(db, lama), false);
     if (load(ANTRE)) tulisAntreLs(bacaAntreLs().filter((x) => x.tgl === hari));
   }
 
@@ -235,6 +273,9 @@
 
   const FETCH_TIMEOUT_MS = 20000;
   const POST_TIMEOUT_MS = 25000;
+  // laporan tertunda di sinyal sangat lambat: batas tunggu diperpanjang tiap gagal, agar foto sempat terunggah
+  const ANTRE_TIMEOUT_MS = [25000, 45000, 60000];
+  let gagalAntre = 0;
   const JAM_TIMEOUT_MS = 8000;
 
   async function fetchJson(url, opts, timeoutMs) {
@@ -283,7 +324,7 @@
     return () => lepas(true);
   }
 
-  async function postLapor(body) {
+  async function postLapor(body, batasMs) {
     if (!sahHp(HP_ID)) await hpSiap;
     let out;
     try {
@@ -291,7 +332,7 @@
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: JSON.stringify(Object.assign({ hp: HP_ID }, body))
-      }, POST_TIMEOUT_MS);
+      }, batasMs || POST_TIMEOUT_MS);
     } catch (e) {
       return { putus: true };   // tidak ada sinyal, timeout, atau server tidak menjawab dengan benar
     }
@@ -320,10 +361,11 @@
     try {
       // dibaca ulang tiap putaran: laporan baru yang ditambahkan selama mengirim ikut terkirim
       for (let x = antreSaya()[0]; x; x = antreSaya()[0]) {
-        const out = await postLapor(x.body);
-        if (out.putus) break;
+        const out = await postLapor(x.body, ANTRE_TIMEOUT_MS[Math.min(gagalAntre, ANTRE_TIMEOUT_MS.length - 1)]);
+        if (out.putus) { gagalAntre++; break; }
+        gagalAntre = 0;
         await buangAntre(x.body.idKirim);
-        if (out.error) { ditolak++; pesanAntre = 'Laporan ' + x.jam + ' yang tertunda ditolak server: ' + out.error; }
+        if (out.error) { ditolak++; aturPesanAntre(x.pin, 'Laporan ' + x.jam + ' yang tertunda ditolak server: ' + out.error); }
         else terkirim++;
       }
     } finally {
@@ -343,7 +385,7 @@
     if (!data || sending || sedangMengetik()) return;
     if (mode === 'lapor') renderLapor(); else if (mode === 'ceklok' && data.ceklok) renderCeklok();
   }
-  window.addEventListener('online', () => { cekGantiHari(true); kirimAntre(); });
+  window.addEventListener('online', () => { gagalAntre = 0; cekGantiHari(true); muatBilaKosong(); kirimAntre(); });
 
   function toast(msg) {
     const t = $('toast');
@@ -1386,7 +1428,7 @@
       else if (!data) {
         $('laporView').hidden = false;
         $('laporView').innerHTML = '<section class="card"><div class="gps out"><b>Gagal memuat data</b>' +
-          esc(err.message || 'Periksa sinyal internet lalu coba lagi.') + '</div>' +
+          esc(!navigator.onLine ? 'Tidak ada sinyal internet. Data dimuat otomatis saat sinyal kembali.' : err.message || 'Periksa sinyal internet lalu coba lagi.') + '</div>' +
           '<div class="actions" style="margin-top:12px"><button class="btn primary" data-a="cobaMuat">⟳ Coba lagi</button>' +
           '<button class="btn" data-a="keluar">Keluar</button></div></section>';
       }
@@ -1844,7 +1886,7 @@
   }
   let lastFase = '';
   function menitSekarang() {
-    if (jamSync.now == null) { const d = new Date(); return d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60; }
+    if (jamSync.now == null) { const d = waktuWib(); return d.getUTCHours() * 60 + d.getUTCMinutes() + d.getUTCSeconds() / 60; }
     const selangMs = jamSync.perf ? Math.max(performance.now() - jamSync.perf, Date.now() - jamSync.at) : Math.max(0, Date.now() - jamSync.at);
     const m = jamSync.now + selangMs / 60000;
     return ((m % 1440) + 1440) % 1440;
@@ -2515,18 +2557,39 @@
     });
   }
 
+  // posisi yang terlalu lama tidak dipakai untuk laporan yang wajib di titik / kantor
+  const LOKASI_MAKS_MS = 120000;
+  function lokasiLama() { return draft.lat != null && !(draft.posAt && Date.now() - draft.posAt <= LOKASI_MAKS_MS); }
+  function lupakanLokasiLama() {
+    if (lokasiLama()) Object.assign(draft, { lat: null, lng: null, acc: null, posAt: 0, gpsMsg: CARI_GPS });
+  }
+  function pastikanLokasiBaru() {
+    if (data.bebasWaktu || !lokasiLama()) return;
+    lupakanLokasiLama();
+    ambilLokasi(true);
+    throw new Error('Lokasi terbaru belum didapat. Pastikan GPS aktif, tunggu kotak lokasi hijau, lalu kirim lagi.');
+  }
+
   // aplikasi dibiarkan terbuka melewati tengah malam: muat ulang otomatis saat tanggal berganti
   let reloadHariAt = 0;
   function cekGantiHari(paksa) {
-    if (!data || !dataTgl || dataTgl === tglLokal() || !navigator.onLine || dirtyCount() || sending || memuat) return false;
+    if (!data || !dataTgl || dataTgl === tglLokal() || dirtyCount() || sending || memuat) return false;
     if (!paksa && Date.now() - reloadHariAt < 120000) return false;
     reloadHariAt = Date.now();
     bersihkanAntreLama();
     bersihkanLuarLama();
     ulangCW = false; ulangCk = false;
+    // layar anggota: tampilan kemarin ("sudah lapor") dibuang dulu, agar tidak disangka laporan hari ini bila sinyal tidak ada
+    if (['lapor', 'ceklok', 'nilai'].includes(mode)) {
+      data = null; dataTgl = ''; draft = newDraft();
+      hentikanGps();
+      $('ceklokView').hidden = true; $('nilaiView').hidden = true;
+    } else if (!navigator.onLine) return false;
     reload();
     return true;
   }
+  // data belum ada (dibuka tanpa sinyal / ganti hari): muat sendiri begitu sinyal kembali atau aplikasi dibuka lagi
+  function muatBilaKosong() { if (!data && pin && !memuat && navigator.onLine && !$('app').hidden) reload(); }
 
   // aplikasi disembunyikan (layar mati / pindah aplikasi): hentikan pantauan, lanjutkan saat dibuka lagi
   document.addEventListener('visibilitychange', () => {
@@ -2535,7 +2598,8 @@
       // HP sempat tidur: performance.now() bisa tertinggal, jam server disinkronkan lagi bila ada sinyal
       if (navigator.onLine) sinkronJam();
       kirimLuar();
-      if (!cekGantiHari(true)) sesuaikanGps();
+      lupakanLokasiLama();
+      if (!cekGantiHari(true)) { muatBilaKosong(); sesuaikanGps(); }
       kirimAntre();
     }
   });
@@ -2550,6 +2614,7 @@
       const kirimGps = pakaiLokasi || tahap === 'tinggal';
       if (pakaiLokasi) {
         await lokasiBaru();
+        pastikanLokasiBaru();
         if (!okLokasi(r)) throw new Error(alasanLokasi(r));
       }
       const body = {
@@ -2662,7 +2727,7 @@
   function bukaPulangCk() {
     if (data.bebasWaktu) return null;
     const c = data.ceklok || {};
-    const b = c.pulang != null ? c.pulang - 30 : PULANG_BUKA[new Date(serverNowMs() || Date.now()).getDay()];
+    const b = c.pulang != null ? c.pulang - 30 : PULANG_BUKA[new Date((serverNowMs() || Date.now()) + 7 * 3600000).getUTCDay()];
     return b != null && menitSekarang() < b ? b : null;
   }
   function okLokasiCk() { const c = data.ceklok; return data.bebasWaktu || (draft.lat != null && (c.bebasLokasi || jarakM(draft, c) <= c.radius)); }
@@ -2804,6 +2869,7 @@
       const kirimGps = pakaiLokasi || tahap === 'keluar';
       if (pakaiLokasi) {
         await lokasiBaru();
+        pastikanLokasiBaru();
         if (!okLokasiCk()) throw new Error(draft.lat == null ? 'Lokasi GPS belum didapat' : 'Anda di luar radius ' + c.radius + ' m dari kantor Satpas');
       }
       const body = {
@@ -2879,7 +2945,7 @@
     if (a === 'gps') return ambilLokasi(true);
     if (a === 'kamera') return bukaKamera();
     if (a === 'kirimAntre') { if (!navigator.onLine) return toast('Belum ada sinyal internet'); kirimAntre(); return renderCeklok(); }
-    if (a === 'tutupPesanAntre') pesanAntre = '';
+    if (a === 'tutupPesanAntre') aturPesanAntre(pin, '');
     if (a === 'ulangi') { ulangCk = true; draft.foto = ''; Object.assign(ck, { tidak: false, keluar: false }); ambilLokasi(); }
     if (a === 'ckModeTidak') ck.tidak = true;
     if (a === 'ckModeHadir') ck.tidak = false;
@@ -2951,7 +3017,7 @@
     if (a === 'cobaMuat') return reload();
     if (a === 'gps') return ambilLokasi(true);
     if (a === 'kirimAntre') { if (!navigator.onLine) return toast('Belum ada sinyal internet'); kirimAntre(); return renderLapor(); }
-    if (a === 'tutupPesanAntre') pesanAntre = '';
+    if (a === 'tutupPesanAntre') aturPesanAntre(pin, '');
     if (a === 'kamera') return bukaKamera();
     if (a === 'ulangi') { ulangCW = true; draft.foto = ''; draft.tidak = false; draft.tinggal = false; ambilLokasi(); }
     if (a === 'modeTidak') draft.tidak = true;
@@ -3050,7 +3116,7 @@
     } catch (e) { return; }
     if (pingAktif()) { if (navigator.vibrate) navigator.vibrate([300, 150, 300]); bunyiPing(); }
     if (!('Notification' in window) || Notification.permission !== 'granted') return;
-    const opsi = { body: p.teks, icon: 'icon-192.png', tag: 'cw-' + p.kunci, vibrate: [200, 100, 200] };
+    const opsi = { body: p.teks, icon: 'icon-192.png', tag: 'cw-' + p.kunci, data: { tab: p.mode }, vibrate: [200, 100, 200] };
     if (navigator.serviceWorker && navigator.serviceWorker.ready) {
       navigator.serviceWorker.ready.then((reg) => reg.showNotification(p.judul, opsi)).catch(() => { try { new Notification(p.judul, opsi); } catch (e) { /* abaikan */ } });
     } else { try { new Notification(p.judul, opsi); } catch (e) { /* abaikan */ } }
@@ -3422,6 +3488,7 @@
     $('app').hidden = false;
     $('mode').hidden = false;
     const c = bacaCache();
+    pesanAntre = bacaPesanAntre()[pin] || '';
     bacaCacheNilai();
     bacaCacheRekap();
     bacaCachePembinaan();

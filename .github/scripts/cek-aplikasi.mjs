@@ -10,9 +10,14 @@
 //      - Pengawas dalam mode gelap (Rekap Integritas · Pembinaan · Pantauan)
 //      - Admin (Rekap Admin, edit status, teks WhatsApp)
 //      - Antrean offline + migrasi localStorage -> IndexedDB ('cw-antre')
+//      - Gangguan di lapangan (skenario 8-15): penyimpanan HP macet, laporan tertunda lewat hari, ganti hari tanpa
+//        sinyal, HP memakai zona WITA, ketuk notifikasi, berkas lama saat pembaruan, GPS mati, sinyal sangat lambat
 // Server Apps Script asli TIDAK dihubungi: semua permintaan ke script.google.com dijawab tiruan.
 // Catatan rollback: pemeriksaan fitur baru bersifat adaptif agar rollback ke commit web/ lama tetap lolos.
 // Jalankan sendiri: node .github/scripts/cek-aplikasi.mjs   (perlu: npm install playwright)
+//   UJI_CHANNEL=msedge  memakai Microsoft Edge yang sudah terpasang di laptop (tanpa mengunduh Chromium)
+//   UJI_BAGIAN=1/3      hanya sepertiga skenario pertama; jalankan 1/3, 2/3, 3/3 bersamaan agar cepat selesai
+//   UJI_PAKSA=1         skenario 8-15 tetap dijalankan pada kode lama (untuk membuktikan masalahnya)
 import { readFileSync, existsSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { join, extname, normalize } from 'node:path';
@@ -49,18 +54,23 @@ for (const f of new Set([...rujukan, ...shell.map((s) => s.slice(1, -1)).filter(
 
 // ---------- 3: buka aplikasi di browser ----------
 const JENIS = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png' };
+const diminta = {};   // berapa kali tiap berkas benar-benar diminta ke server
 const server = createServer((req, res) => {
   const jalur = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^([/\\])+/, '');
   const f = join(WEB, jalur || 'index.html');
   if (!f.startsWith(WEB) || !existsSync(f)) { res.writeHead(404); res.end(); return; }
-  res.writeHead(200, { 'Content-Type': JENIS[extname(f)] || 'application/octet-stream' });
+  diminta[jalur] = (diminta[jalur] || 0) + 1;
+  // sama seperti GitHub Pages: browser boleh menyimpan berkas 10 menit
+  res.writeHead(200, { 'Content-Type': JENIS[extname(f)] || 'application/octet-stream', 'Cache-Control': 'max-age=600' });
   res.end(readFileSync(f));
 });
 await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
 const alamat = 'http://127.0.0.1:' + server.address().port + '/';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
-const browser = await chromium.launch();
+const browser = await chromium.launch(Object.assign(
+  { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] },   // kamera tiruan
+  process.env.UJI_CHANNEL ? { channel: process.env.UJI_CHANNEL } : {}));
 
 // data tiruan standar sesuai struktur Apps Script
 const BULAN_ID = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
@@ -156,10 +166,16 @@ const PANTAUAN_MOCK = {
   hp: []
 };
 
+const [bagian, dariBagian] = (process.env.UJI_BAGIAN || '1/1').split('/').map(Number);
+let urutanUji = 0;
+const giliran = () => urutanUji++ % dariBagian === bagian - 1;
+
 async function uji(nama, opsi = {}) {
-  const { siapkan, jawab, aksi, ctxOpsi } = opsi;
+  if (!giliran()) return;
+  const { siapkan, siapkanArg, jawab, aksi, ctxOpsi } = opsi;
   const ctx = await browser.newContext(Object.assign({
-    permissions: ['geolocation'],
+    permissions: ['geolocation', 'camera'],
+    timezoneId: 'Asia/Jakarta',
     geolocation: { latitude: -8.2, longitude: 114.37 }
   }, ctxOpsi || {}));
   const page = await ctx.newPage();
@@ -171,7 +187,7 @@ async function uji(nama, opsi = {}) {
       window.__csp.push(ev.violatedDirective + ': ' + (ev.blockedURI || ev.sourceFile || 'inline'));
     });
   });
-  await page.route(/script\.google(usercontent)?\.com/, (r) => {
+  await page.route(/script\.google(usercontent)?\.com/, async (r) => {
     const req = r.request();
     const url = req.url();
     if (url.includes('action=logError')) {
@@ -186,18 +202,19 @@ async function uji(nama, opsi = {}) {
       try { bodyObj = JSON.parse(req.postData() || 'null'); } catch (e) { bodyObj = null; }
     }
     const act = u.searchParams.get('action') || (bodyObj && bodyObj.action) || '';
-    const out = jawab ? jawab(act, req, bodyObj) : { error: 'uji otomatis' };
-    return r.fulfill({ contentType: 'application/json', body: JSON.stringify(out) });
+    const out = jawab ? await jawab(act, req, bodyObj) : { error: 'uji otomatis' };
+    if (out === null) return r.abort().catch(() => {});   // null = tanpa sinyal
+    return r.fulfill({ contentType: 'application/json', body: JSON.stringify(out) }).catch(() => {});
   });
   await page.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
-  if (siapkan) await page.addInitScript(siapkan);
+  if (siapkan) await page.addInitScript(siapkan, siapkanArg);
   await page.goto(alamat, { waitUntil: 'load' });
   await page.waitForTimeout(1500);
 
   let ekstraGagal = '';
   try {
     if (aksi) {
-      const msg = await aksi(page);
+      const msg = await aksi(page, ctx);
       if (msg) ekstraGagal = msg;
     }
   } catch (e) {
@@ -386,6 +403,212 @@ await uji('Antrean offline & migrasi IndexedDB', {
     return '';
   }
 });
+
+// ---------- Skenario 8-15: gangguan yang bisa terjadi di lapangan ----------
+const adaUjiLapangan = appJs.includes('muatBilaKosong') || process.env.UJI_PAKSA === '1';
+const jamMock = () => ({ serverMs: Date.now(), jamTanda: Date.now() + '.0123456789abcdef01234567', now: 375 });
+const dataAnggota = (tambah) => Object.assign(dataDasar(), {
+  role: 'anggota', me: '1', nama: 'BRIPKA BUDI',
+  rows: [{ row: 7, no: '1', petugas: 'BRIPKA BUDI', lokasi: 'Simpang Lima', wilayah: 'KOTA', jam: '06.00-07.15', jml: 1, status: '', lat: -8.2, lng: 114.37 }]
+}, tambah || {});
+const teksLapor = async (page) => (await page.textContent('#laporView')) || '';
+const tungguTeks = async (page, teks, ms) => {
+  for (const batas = Date.now() + (ms || 5000); Date.now() < batas; await page.waitForTimeout(100)) {
+    if ((await teksLapor(page)).includes(teks)) return true;
+  }
+  return false;
+};
+// jam HP bisa digeser dari uji lewat window.__geser (milidetik)
+const jamBisaDigeser = `window.__geser = window.__geser || 0;
+  (function () {
+    const Asli = Date;
+    window.Date = class extends Asli {
+      constructor(...a) { if (a.length) super(...a); else super(Asli.now() + window.__geser); }
+      static now() { return Asli.now() + window.__geser; }
+    };
+  })();`;
+
+if (adaUjiLapangan) {
+  // Skenario 8: IndexedDB HP macet (open tidak pernah menjawab): laporan tetap terkirim, tidak berhenti di "Mengirim…"
+  let terkirim8 = 0;
+  await uji('Penyimpanan HP macet: laporan tetap terkirim', {
+    siapkan: () => {
+      localStorage.setItem('cw_pin', '11111111');
+      IDBFactory.prototype.open = () => ({});
+    },
+    jawab: (act) => {
+      if (act === 'jam') return jamMock();
+      if (act === 'nilai') return NILAI_MOCK;
+      if (act === 'lapor') { terkirim8++; return { ok: true, jam: '06.15' }; }
+      return dataAnggota();
+    },
+    aksi: async (page) => {
+      await page.waitForSelector('#laporView [data-a="modeTidak"]', { timeout: 9000 });
+      await page.click('#laporView [data-a="modeTidak"]');
+      await page.click('#laporView [data-a="alasan"]');
+      await page.click('#laporView [data-a="kirimTidak"]');
+      for (let i = 0; i < 50 && !terkirim8; i++) await page.waitForTimeout(200);
+      return terkirim8 ? '' : 'laporan tidak pernah dikirim (layar berhenti di "Mengirim…")';
+    }
+  });
+
+  // Skenario 9: laporan tertunda sampai ganti hari: anggota diberi tahu, tidak dibuang diam-diam
+  await uji('Laporan tertunda lewat hari: anggota diberi tahu', {
+    siapkan: () => {
+      if (sessionStorage.getItem('uji9')) return;
+      sessionStorage.setItem('uji9', '1');
+      const d = new Date(Date.now() - 86400000);
+      localStorage.setItem('cw_pin', '11111111');
+      localStorage.setItem('cw_antre', JSON.stringify([{
+        pin: '11111111', tgl: d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(), tahap: 'datang', jam: '06.12',
+        body: { idKirim: 'uji-kemarin', action: 'lapor', tahap: 'datang', foto: '' }
+      }]));
+    },
+    jawab: (act) => (act === 'jam' ? jamMock() : act === 'nilai' ? NILAI_MOCK : dataAnggota()),
+    aksi: async (page) => {
+      if (!(await tungguTeks(page, 'tidak sempat terkirim'))) return 'laporan kemarin dibuang tanpa pemberitahuan';
+      await page.reload({ waitUntil: 'load' });
+      if (!(await tungguTeks(page, 'tidak sempat terkirim'))) return 'pemberitahuan hilang setelah aplikasi dibuka ulang';
+      await page.click('[data-a="tutupPesanAntre"]');
+      await page.reload({ waitUntil: 'load' });
+      await page.waitForTimeout(1200);
+      return (await teksLapor(page)).includes('tidak sempat terkirim') ? 'pemberitahuan yang sudah ditutup muncul lagi' : '';
+    }
+  });
+
+  // Skenario 10: HP dibuka besok pagi tanpa sinyal: kartu "sudah lapor" kemarin tidak boleh tampil
+  let sinyal10 = true, sudah10 = true;
+  await uji('Ganti hari tanpa sinyal: laporan kemarin tidak tampil', {
+    siapkan: jamBisaDigeser + "localStorage.setItem('cw_pin', '11111111');",
+    jawab: (act) => {
+      if (!sinyal10) return null;
+      if (act === 'jam') return jamMock();
+      if (act === 'nilai') return NILAI_MOCK;
+      return dataAnggota(sudah10 ? { lapor: { 1: { datang: { jam: '06.10', dist: 5 }, selesai: { jam: '07.05', dist: 5 }, st: 'H' } } } : {});
+    },
+    aksi: async (page, ctx) => {
+      if (!(await tungguTeks(page, '07.05'))) return 'kartu selesai tidak tampil di awal uji';
+      sinyal10 = false; sudah10 = false;
+      await ctx.setOffline(true);
+      await page.evaluate(() => { window.__geser = 86400000; document.dispatchEvent(new Event('visibilitychange')); });
+      await page.waitForTimeout(1200);
+      if ((await teksLapor(page)).includes('07.05')) return 'laporan kemarin masih tampil sebagai laporan hari ini';
+      sinyal10 = true;
+      await ctx.setOffline(false);
+      return page.waitForSelector('#laporView [data-a="modeTidak"]', { timeout: 6000 })
+        .then(() => '', () => 'data hari ini tidak dimuat otomatis setelah sinyal kembali');
+    }
+  });
+
+  // Skenario 11: HP menangkap jam WITA (dekat Selat Bali) dan tanpa sinyal: batas lapor tetap memakai WIB
+  const kini11 = new Date();
+  const jam0705Wib = Date.UTC(kini11.getUTCFullYear(), kini11.getUTCMonth(), kini11.getUTCDate(), 0, 5);
+  await uji('HP zona WITA tanpa sinyal: jam lapor tetap WIB', {
+    ctxOpsi: { timezoneId: 'Asia/Makassar' },
+    siapkan: 'window.__geser = ' + (jam0705Wib - Date.now()) + ';' + jamBisaDigeser +
+      "localStorage.setItem('cw_pin', '11111111'); localStorage.setItem('cw_data', " + JSON.stringify(JSON.stringify({
+        pin: '11111111', tgl: kini11.getUTCFullYear() + '-' + (kini11.getUTCMonth() + 1) + '-' + kini11.getUTCDate(),
+        d: dataAnggota({ lapor: { 1: { datang: { jam: '06.10', dist: 5 } } } })
+      })) + ');',
+    jawab: () => null,
+    aksi: async (page) => ((await page.locator('#laporView [data-a="kirimSelesai"]').count()) ? ''
+      : 'pukul 07.05 WIB tombol Lapor Selesai tidak ada (jam bergeser 1 jam)')
+  });
+
+  // Skenario 12: ketuk notifikasi pengingat harus membuka aplikasi di tab yang benar
+  await uji('Ketuk notifikasi pengingat membuka aplikasi', {
+    siapkan: () => { localStorage.setItem('cw_pin', '11111111'); },
+    jawab: (act) => (act === 'jam' ? jamMock() : act === 'nilai' ? NILAI_MOCK : dataAnggota()),
+    aksi: async (page, ctx) => {
+      const w = ctx.serviceWorkers()[0] || await ctx.waitForEvent('serviceworker', { timeout: 5000 });
+      await page.evaluate(() => navigator.serviceWorker.ready.then(() => 1));
+      const buka = await w.evaluate(async () => {
+        let url = '', tugas = null;
+        self.clients.matchAll = async () => [];
+        self.clients.openWindow = async (u) => { url = u; };
+        const ev = new Event('notificationclick');
+        ev.notification = { close() {}, data: { tab: 'ceklok' } };
+        ev.waitUntil = (p) => { tugas = p; };
+        self.dispatchEvent(ev);
+        await tugas;
+        return url;
+      });
+      return buka.includes('tab=ceklok') ? '' : 'ketukan notifikasi tidak membuka aplikasi';
+    }
+  });
+
+  // Skenario 13: saat versi baru dipasang, berkas diambil dari server, bukan salinan lama di browser
+  if (giliran()) {
+    const nama = 'Pembaruan mengambil berkas terbaru';
+    const ctx = await browser.newContext();
+    const page = await ctx.newPage();
+    const awal = diminta['style.css'] || 0;
+    await page.goto(alamat, { waitUntil: 'load' });
+    await page.evaluate(() => navigator.serviceWorker.ready.then(() => 1));
+    await page.waitForTimeout(500);
+    const n = (diminta['style.css'] || 0) - awal;
+    if (n >= 2) benar(nama + ': lolos'); else salah(nama + ': service worker menyimpan salinan lama dari browser (diminta ' + n + 'x)');
+    await ctx.close();
+  }
+
+  // Skenario 14: GPS tidak memberi posisi baru: laporan tidak dikirim dengan posisi lama
+  let terkirim14 = 0;
+  await uji('GPS berhenti: posisi lama tidak dikirim', {
+    siapkan: jamBisaDigeser + "localStorage.setItem('cw_pin', '11111111');",
+    jawab: (act) => {
+      if (act === 'jam') return jamMock();
+      if (act === 'nilai') return NILAI_MOCK;
+      if (act === 'lapor') { terkirim14++; return { ok: true, jam: '06.15' }; }
+      return dataAnggota();
+    },
+    aksi: async (page) => {
+      await page.click('#laporView [data-a="kamera"]');
+      await page.waitForSelector('.kamera.siap', { timeout: 8000 });
+      await page.click('.kamera [data-k="jepret"]');
+      await page.waitForSelector('#laporView [data-a="kirimDatang"]:not([disabled])', { timeout: 5000 });
+      await page.evaluate(() => {
+        Geolocation.prototype.getCurrentPosition = (ok, gagal) => setTimeout(() => gagal({ code: 3 }), 50);
+        window.__geser = 180000;   // posisi terakhir sudah 3 menit yang lalu
+      });
+      await page.click('#laporView [data-a="kirimDatang"]');
+      await page.waitForTimeout(1500);
+      if (terkirim14) return 'laporan terkirim memakai posisi 3 menit yang lalu';
+      return ((await page.textContent('#toast')) || '').includes('Lokasi') ? '' : 'tidak ada pesan lokasi untuk anggota';
+    }
+  });
+
+  // Skenario 15: sinyal sangat lambat (waktu dipercepat 50x: batas 25 dtk = 0,5 dtk, server menjawab setelah "35 dtk")
+  let selesai15 = 0;
+  await uji('Sinyal sangat lambat: batas tunggu diperpanjang', {
+    siapkan: () => {
+      const st = window.setTimeout.bind(window);
+      window.setTimeout = (f, ms, ...a) => st(f, ms >= 20000 ? ms / 50 : ms, ...a);
+      if (sessionStorage.getItem('uji15')) return;
+      sessionStorage.setItem('uji15', '1');
+      const d = new Date();
+      localStorage.setItem('cw_pin', '11111111');
+      localStorage.setItem('cw_antre', JSON.stringify([{
+        pin: '11111111', tgl: d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(), tahap: 'datang', jam: '06.12',
+        body: { idKirim: 'uji-lambat', action: 'lapor', tahap: 'datang', foto: '' }
+      }]));
+    },
+    jawab: async (act) => {
+      if (act === 'jam') return jamMock();
+      if (act === 'nilai') return NILAI_MOCK;
+      if (act === 'lapor') { await new Promise((ok) => setTimeout(ok, 700)); selesai15++; return { ok: true, jam: '06.12' }; }
+      return dataAnggota();
+    },
+    aksi: async (page) => {
+      for (let i = 0; i < 5; i++) {
+        const b = page.locator('#laporView [data-a="kirimAntre"]:not([disabled])');
+        if (await b.count()) await b.click().catch(() => {});
+        await page.waitForTimeout(1300);
+        if (!(await teksLapor(page)).includes('belum terkirim')) return '';
+      }
+      return 'laporan tidak pernah selesai terkirim (' + selesai15 + 'x dijawab server, selalu diputus di 25 detik)';
+    }
+  });
+}
 
 await browser.close();
 server.close();

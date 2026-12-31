@@ -4,13 +4,14 @@
 // - Font Google: cache-first untuk file font (.woff2, fonts.gstatic.com) dan stale-while-revalidate untuk CSS
 //   (fonts.googleapis.com) agar tampilan konsisten offline dan cepat.
 // - Permintaan ke Apps Script (domain lain) tidak disentuh.
-const CACHE = 'cw-pagi-v78';
+const CACHE = 'cw-pagi-v79';
 const FONT_CACHE = 'cw-fonts';
 const SHELL = ['./', 'index.html', 'pengaman.js', 'app.js', 'style.css', 'config.js', 'manifest.json', 'logo.png', 'icon-192.png', 'favicon.png', 'apple-touch-icon.png'];
 const NET_TIMEOUT_MS = 3000;
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  // cache: 'reload' = ambil dari server, bukan salinan lama browser (GitHub Pages mengizinkan salinan disimpan 10 menit)
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {
@@ -22,6 +23,16 @@ self.addEventListener('activate', (e) => {
 
 self.addEventListener('message', (e) => {
   if (e.data === 'SKIP_WAITING') self.skipWaiting();
+});
+
+// ketuk notifikasi pengingat: tampilkan aplikasi yang sudah terbuka, atau buka di tab yang diingatkan
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const tab = e.notification.data && e.notification.data.tab;
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+    const ada = list.find((c) => 'focus' in c);
+    return ada ? ada.focus() : self.clients.openWindow('./' + (tab === 'lapor' || tab === 'ceklok' ? '?tab=' + tab : ''));
+  }));
 });
 
 function dariCache(req) {

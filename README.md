@@ -315,7 +315,9 @@ terkirim**. Anggota bisa lanjut ke langkah berikutnya (mis. Lapor Selesai), dan 
   HP), server mengembalikan hasil pertama dan **tidak mencatatnya dua kali**.
 - Antrean hilang bila data browser dihapus. Bila anggota menekan **Keluar**, laporannya baru terkirim setelah
   ia masuk lagi dengan NRP yang sama (ada peringatan sebelum keluar). Laporan tertunda dari **hari lain** dibuang saat
-  aplikasi dibuka (server pasti menolaknya), agar foto di antrean tidak memenuhi memori HP.
+  aplikasi dibuka (server pasti menolaknya), agar foto di antrean tidak memenuhi memori HP. Anggota melihat pesan
+  "tidak sempat terkirim sampai ganti hari" sampai pesan itu ditutup.
+- Sinyal sangat lambat: batas tunggu kirim ulang naik 25 → 45 → 60 detik agar foto sempat terunggah.
 
 ## Durasi tugas & poin
 
@@ -757,6 +759,21 @@ menampilkan "Lapor belum dibuka".
 | Actions merah di job **periksa** | Kode baru rusak, deploy dibatalkan (situs tetap versi lama). Buka job → baris ✗ menyebut file/error. Perbaiki atau *Revert* commit. |
 | Anggota melihat "Aplikasi gagal dibuka" | Coba lagi dengan sinyal bagus. Bila banyak anggota: kemungkinan versi baru rusak → rollback (bagian *Pengaman otomatis*, C). |
 | Muncul bilah merah "Terjadi gangguan" | Ketuk Muat ulang. Bila sering, minta `CW_PENGAMAN.log()` / tangkapan layar dan rollback bila baru saja ada perubahan. |
+
+### Gangguan di lapangan yang ditangani aplikasi (sejak `cw-pagi-v79`)
+
+Semuanya diuji otomatis sebelum tayang (skenario 8–15 di `.github/scripts/cek-aplikasi.mjs`).
+
+| Kejadian | Yang dilakukan aplikasi |
+| --- | --- |
+| Penyimpanan HP macet | Ditunggu paling lama 3 detik, lalu memakai penyimpanan cadangan; laporan tetap terkirim. |
+| Laporan tertunda sampai ganti hari | Anggota diberi tahu laporan mana yang tidak terkirim. |
+| Dibuka besok pagi tanpa sinyal | Kartu "sudah lapor" kemarin dibuang; data dimuat sendiri saat sinyal kembali. |
+| HP memakai jam WITA (dekat Selat Bali) | Tanggal dan batas jam tetap WIB. |
+| Notifikasi pengingat diketuk | Aplikasi terbuka di tab yang diingatkan. |
+| Versi baru dipasang | Berkas diambil dari server, bukan salinan lama di browser. |
+| GPS berhenti memberi posisi | Lapor/ceklok menunggu posisi baru (paling lama 2 menit yang lalu). |
+| Sinyal sangat lambat | Batas tunggu kirim ulang diperpanjang bertahap. |
 
 ## 12. Uji coba lokal (opsional)
 
