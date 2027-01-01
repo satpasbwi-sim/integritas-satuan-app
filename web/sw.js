@@ -4,7 +4,7 @@
 // - Font Google: cache-first untuk file font (.woff2, fonts.gstatic.com) dan stale-while-revalidate untuk CSS
 //   (fonts.googleapis.com) agar tampilan konsisten offline dan cepat.
 // - Permintaan ke Apps Script (domain lain) tidak disentuh.
-const CACHE = 'cw-pagi-v80';
+const CACHE = 'cw-pagi-v81';
 const FONT_CACHE = 'cw-fonts';
 const SHELL = ['./', 'index.html', 'pengaman.js', 'app.js', 'style.css', 'config.js', 'manifest.json', 'logo.png', 'icon-192.png', 'favicon.png', 'apple-touch-icon.png'];
 const NET_TIMEOUT_MS = 3000;

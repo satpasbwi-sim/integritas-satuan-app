@@ -1581,6 +1581,8 @@
       if (aktif) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
     });
     $('btnModeCeklok').hidden = !data.ceklok;
+    // menu bawah sempit: cukup kata pertama unit (Ceklok Samsat); nama lengkapnya ada di dalam layar
+    $('btnModeCeklok').lastChild.nodeValue = 'Ceklok ' + unitCk().split(' ')[0];
     // menu bawah: lebih dari 5 menu (admin) = menu pribadi disimpan di "Lainnya"
     const menu = [...$('mode').children].filter((b) => b.dataset.m);
     const banyak = menu.filter((b) => !b.hidden).length > 5;
@@ -1902,6 +1904,13 @@
   }
   // PHL Satpas (PANGKAT "PHL" di sheet Data spreadsheet Satpas) tidak ikut CW Pagi: hanya tab Ceklok Satpas.
   // Anggota Polri Satpas melihat Lapor CW + Ceklok Satpas, anggota lain hanya Lapor CW.
+  // kantor ceklok NRP ini menurut server: unit (CeklokUnit.gs: Samsat Banyuwangi, Samsat Benculuk, Gakkum, Turjagwali) atau Satpas
+  function unitCk() { return (data && data.ceklok && data.ceklok.unit) || 'Satpas'; }
+  function judulCk() { return 'Ceklok ' + unitCk(); }
+  function kantorCk(awal) {
+    const k = (data && data.ceklok && data.ceklok.kantor) || 'kantor ' + unitCk();
+    return awal ? k[0].toUpperCase() + k.slice(1) : k;
+  }
   function hanyaCeklok(d) { return !!(d && d.ceklok && /^PHL$/i.test(String(d.ceklok.pangkat || '').trim())); }
   function myRow() { return me && data.rows.find((r) => String(r.no) === String(me)); }
   // personel pos jaga melapor di baris "Pos 12.04 …": tampilkan nama aslinya (dari ANGGOTA)
@@ -2042,7 +2051,7 @@
 
   function renderLapor() {
     const v = $('laporView');
-    const bukaCk = data.ceklok ? '<button class="btn utama" data-a="bukaCeklok">Buka Ceklok Satpas</button>' : '';
+    const bukaCk = data.ceklok ? '<button class="btn utama" data-a="bukaCeklok">Buka ' + esc(judulCk()) + '</button>' : '';
     if (!data.today) {
       v.innerHTML = kabarHtml('Lapor belum dibuka', 'Spreadsheet yang terhubung bukan untuk bulan berjalan. Hubungi admin.');
       if (!butuhGps()) hentikanGps();
@@ -2051,14 +2060,14 @@
     if (data.cwLibur) {
       v.innerHTML = kabarHtml('Hari ini libur CW Pagi', (data.cwLiburKet ? esc(data.cwLiburKet) + '. Tidak perlu lapor dan tidak dinilai.'
           : 'CW Pagi hanya Senin–Jumat, jadi Sabtu dan Minggu tidak perlu lapor dan tidak dinilai.') +
-        (data.ceklok ? ' Absen dinas kantor tetap lewat Ceklok Satpas.' : '')) + antreHtml() + bukaCk;
+        (data.ceklok ? ' Absen dinas kantor tetap lewat ' + esc(judulCk()) + '.' : '')) + antreHtml() + bukaCk;
       if (!butuhGps()) hentikanGps();
       return;
     }
     const r = myRow();
     if (!r) {
       v.innerHTML = kabarHtml('Anda tidak ada di plotting hari ini', (data.alasanLapor ? esc(data.alasanLapor) : 'Lapor CW hanya untuk personil yang terjadwal di plotting CW Pagi.') +
-        (data.ceklok ? ' Untuk absen dinas kantor, buka Ceklok Satpas.' : '')) + antreHtml() + bukaCk;
+        (data.ceklok ? ' Untuk absen dinas kantor, buka ' + esc(judulCk()) + '.' : '')) + antreHtml() + bukaCk;
       if (!butuhGps()) hentikanGps();
       return;
     }
@@ -2148,8 +2157,8 @@
         baris: jamBaris.concat([['Lokasi', s && s.dist != null ? 'Di dalam radius' : 'Jarak belum dicek', s && s.dist != null ? 'ok' : '']], catatan) });
       const h = data.ceklok ? ckHari() : null;
       if (h && data.ceklok.kerja && !h.masuk && !h.tidak) {
-        lanjut = '<div class="lanjut"><h3>Berikutnya: Ceklok Satpas</h3><p>' + (data.ceklok.masuk != null ? 'Dibuka pukul ' + jamTeks(data.ceklok.buka) + ', jam masuk ' + jamTeks(data.ceklok.masuk) + '.' : '') +
-          '</p><button class="btn utama" data-a="bukaCeklok">Buka Ceklok Satpas</button></div>';
+        lanjut = '<div class="lanjut"><h3>Berikutnya: ' + esc(judulCk()) + '</h3><p>' + (data.ceklok.masuk != null ? 'Dibuka pukul ' + jamTeks(data.ceklok.buka) + ', jam masuk ' + jamTeks(data.ceklok.masuk) + '.' : '') +
+          '</p><button class="btn utama" data-a="bukaCeklok">Buka ' + esc(judulCk()) + '</button></div>';
       }
     } else {
       o = Object.assign(dasar, { kelas: 't', judul: 'Laporan tidak hadir terkirim',
@@ -2176,7 +2185,7 @@
   // petunjuk isi foto: Datang = petugas di titik, Selesai = kondisi arus terakhir
   function petunjukFoto() {
     if (mode === 'ceklok') {
-      return ckFase() === 'pulang' ? 'Foto Ceklok Pulang: tampilkan Anda di kantor Satpas.' : 'Foto Ceklok Masuk: tampilkan Anda di kantor Satpas.';
+      return ckFase() === 'pulang' ? 'Foto Ceklok Pulang: tampilkan Anda di ' + kantorCk() + '.' : 'Foto Ceklok Masuk: tampilkan Anda di ' + kantorCk() + '.';
     }
     return fase(myRow()) === 'datang'
       ? 'Foto Lapor Datang: tampilkan Anda sedang berada di titik pengaturan.'
@@ -2220,7 +2229,7 @@
     const tgl = new Intl.DateTimeFormat('id-ID', { timeZone: tz, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(d);
     const jam = new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).format(d);
     // cukup nama petugas dan tanggal (jam server); lokasi & koordinat tetap tercatat di LOG LAPOR
-    return [mode === 'ceklok' ? nama + ' · Ceklok Satpas' : nama, tgl + ' · ' + jam + ' ' + zonaTeks(tz)];
+    return [mode === 'ceklok' ? nama + ' · ' + judulCk() : nama, tgl + ' · ' + jam + ' ' + zonaTeks(tz)];
   }
 
   // hanya kamera depan ('user'): foto wajib menampilkan wajah pelapor, kamera belakang tidak bisa dipilih.
@@ -2470,11 +2479,13 @@
       return { jenis: 'cw', d: jarakM(draft, r), maks: radius() };
     }
     // sesudah jam pulang dinas tidak dipantau lagi (lupa Ceklok Pulang lalu pulang bukan pelanggaran lokasi)
-    if (data.ceklok && !data.ceklok.bebasLokasi && ['pulang', 'keluar'].includes(ckFase()) && !lewatJamPulang()) {
+    if (pantauRadiusCk() && ['pulang', 'keluar'].includes(ckFase()) && !lewatJamPulang()) {
       return { jenis: 'ceklok', d: jarakM(draft, data.ceklok), maks: data.ceklok.radius };
     }
     return null;
   }
+  // unit (Samsat, Gakkum, Turjagwali) tidak dipantau: anggotanya bertugas di luar kantor setelah Ceklok Masuk
+  function pantauRadiusCk() { const c = data && data.ceklok; return !!(c && !c.unit && !c.bebasLokasi); }
   function lewatJamPulang() {
     const c = data && data.ceklok, m = menitSekarang();
     return !!(c && c.pulang != null && m != null && m >= c.pulang);
@@ -2484,7 +2495,7 @@
     if (!data) return false;
     const r = myRow();
     if (r && ['tunggu', 'selesai', 'tinggal'].includes(fase(r))) return true;
-    return !!(data.ceklok && !data.ceklok.bebasLokasi && ['pulang', 'keluar'].includes(ckFase()) && !lewatJamPulang());
+    return pantauRadiusCk() && ['pulang', 'keluar'].includes(ckFase()) && !lewatJamPulang();
   }
   // GPS presisi tinggi hanya menyala saat benar-benar dibutuhkan (hemat baterai di layar selesai / libur / pengawas)
   function butuhGps() {
@@ -2765,6 +2776,7 @@
   function bukaPulangCk() {
     if (data.bebasWaktu) return null;
     const c = data.ceklok || {};
+    if (c.unit && c.pulang == null) return null;   // jam unit belum diatur: Ceklok Pulang bisa kapan saja
     const b = c.pulang != null ? c.pulang - 30 : PULANG_BUKA[new Date((serverNowMs() || Date.now()) + 7 * 3600000).getUTCDay()];
     return b != null && menitSekarang() < b ? b : null;
   }
@@ -2772,9 +2784,9 @@
   function labelIzin(k) { const c = (data.ceklok.izin || []).find((x) => x.code === k); return c ? c.label : k; }
 
   function gpsCkHtml() {
-    const c = data.ceklok, nama = 'Kantor Satpas';
-    if (draft.lat == null) return lokasiTunggu(c.bebasLokasi ? 'Lokasi tugas' : nama);
-    if (c.bebasLokasi) return lokasiKotak('ok', 'Lokasi tercatat', esc(c.khusus || 'Ceklok khusus'), 'Boleh ceklok di lokasi tugas, tanpa batas radius kantor.' + lokasiInfo());
+    const c = data.ceklok, nama = kantorCk(true);
+    if (draft.lat == null) return lokasiTunggu(c.bebasLokasi && !c.unit ? 'Lokasi tugas' : nama);
+    if (c.bebasLokasi) return lokasiKotak('ok', 'Lokasi tercatat', esc(c.khusus || 'Ceklok khusus'), (c.unit ? 'Anda tetap bisa ceklok, lokasi ikut dicatat.' : 'Boleh ceklok di lokasi tugas, tanpa batas radius kantor.') + lokasiInfo());
     const d = jarakM(draft, c);
     return d <= c.radius
       ? lokasiKotak('ok', nama, 'Anda di dalam radius', fmtJarak(d) + ' dari titik, batas ' + c.radius + ' m' + lokasiInfo(), radarHtml(c, c.radius))
@@ -2792,15 +2804,15 @@
   function waktuCk() {
     const c = data.ceklok, h = ckHari(), f = ckFase(), m = menitSekarang();
     const tunggu = bukaPulangCk(), cepat = c.pulang != null ? Math.ceil(c.pulang - m) : 0, lembur = menitLembur(m);
-    const telat = c.masuk != null ? Math.floor(m - c.masuk) : 0;
+    const telat = c.masuk != null ? Math.floor(m - c.masuk) : 0, bebasJam = c.unit ? 'Bebas jam' : 'Uji coba';
     const ket = f === 'libur' ? 'Hari ini libur' : f === 'belumBuka' ? 'Ceklok dibuka pukul ' + jamTeks(c.buka)
       : f === 'tutup' || f === 'tutupPulang' ? 'Waktu ceklok sudah berakhir'
       : data.bebasWaktu ? 'Masa uji coba, tanpa batas jam'
       : f === 'masuk' ? (c.masuk == null ? 'Silakan Ceklok Masuk' : telat > 0 ? 'Lewat ' + telat + ' menit dari jam masuk' : menitLagi(c.masuk - m) + ' lagi jam masuk')
       : tunggu != null ? 'Ceklok Pulang dibuka pukul ' + jamTeks(tunggu)
       : cepat > 0 ? menitLagi(cepat) + ' lagi jam pulang' : lembur ? 'Lembur ' + durTeks(lembur) : 'Silakan Ceklok Pulang';
-    const langkah = f === 'libur' ? null : [['1. Masuk', h.masuk ? (h.masuk.antre ? 'Belum terkirim ' : 'Tercatat ') + esc(h.masuk.jam) : c.masuk != null ? 'Sebelum ' + jamTeks(c.masuk) : 'Uji coba', !!h.masuk || f === 'masuk'],
-      ['2. Pulang', c.pulang != null ? 'Mulai ' + jamTeks(c.pulang) : 'Uji coba', f === 'pulang' && tunggu == null]];
+    const langkah = f === 'libur' ? null : [['1. Masuk', h.masuk ? (h.masuk.antre ? 'Belum terkirim ' : 'Tercatat ') + esc(h.masuk.jam) : c.masuk != null ? 'Sebelum ' + jamTeks(c.masuk) : bebasJam, !!h.masuk || f === 'masuk'],
+      ['2. Pulang', c.pulang != null ? 'Mulai ' + jamTeks(c.pulang) : bebasJam, f === 'pulang' && tunggu == null]];
     return waktuHtml({ atas: dateLabel() + memuatTeks(), besar: jamTeks(m), ket, langkah });
   }
   // jam di kartu waktu tetap berjalan walau form tidak digambar ulang (foto & ketikan anggota aman)
@@ -2816,10 +2828,10 @@
   function renderCeklok() {
     const v = $('ceklokView'), c = data.ceklok, h = ckHari(), m = menitSekarang();
     const f = lastCkFase = ckFase();
-    const orang = kepalaHtml(c.pokja ? 'Pokja ' + esc(c.pokja) : salamTeks(), c.nama);
-    const tunda = (x) => (x.antre ? ' (belum terkirim)' : '');
+    const orang = kepalaHtml(c.unit ? esc(c.unit + (c.pokja ? ' · ' + c.pokja : '')) : c.pokja ? 'Pokja ' + esc(c.pokja) : salamTeks(), c.nama);
+    const tunda = (x) => (x.antre ? ' (belum terkirim)' : ''), tunggu = c.unit ? [] : [TUNGGU_VERIFIKASI];   // unit tanpa persetujuan
     const kartuSelesai = (kelas, judul, sub, baris) => {
-      v.innerHTML = orang + hasilHtml({ kelas, judul, sub: dateLabel() + '.' + (sub ? ' ' + sub : ''), tempat: 'Kantor Satpas', baris }) + antreHtml() + ulangBtn();
+      v.innerHTML = orang + hasilHtml({ kelas, judul, sub: dateLabel() + '.' + (sub ? ' ' + sub : ''), tempat: kantorCk(true), baris }) + antreHtml() + ulangBtn();
       if (!butuhGps()) hentikanGps();
     };
     // pulang / keluar tanpa data masuk (isian manual admin): tetap tampil, tidak error
@@ -2827,7 +2839,7 @@
     const barisMasuk = ['Masuk', esc(hm.jam) + tunda(hm) + (hm.selisih > 0 ? ', terlambat ' + hm.selisih + ' menit' : ''), hm.selisih > 0 ? 'warn' : ''];
     if (f === 'beres' && h.keluar) {
       return kartuSelesai('w', 'Meninggalkan kantor', 'Tugas atau kepentingan mendadak. Ceklok hari ini selesai.',
-        [barisMasuk, ['Keluar', esc(h.keluar.jam) + tunda(h.keluar)]].concat(h.keluar.ket ? [['Keterangan', esc(h.keluar.ket)]] : [], [TUNGGU_VERIFIKASI]));
+        [barisMasuk, ['Keluar', esc(h.keluar.jam) + tunda(h.keluar)]].concat(h.keluar.ket ? [['Keterangan', esc(h.keluar.ket)]] : [], tunggu));
     }
     if (f === 'beres') {
       const ragu = hm.peringatan || (h.pulang && h.pulang.peringatan);
@@ -2839,10 +2851,10 @@
     }
     if (f === 'izin' && h.tidak.admin) {
       // rapat / dinas / izin yang dicatat admin (server: sheet IZIN DINAS SATPAS)
-      return kartuSelesai('w', 'Tercatat ' + esc(labelIzin(h.tidak.kode)) + ' oleh admin', 'Hari ini tidak perlu Ceklok Satpas.', h.tidak.ket ? [['Keterangan', esc(h.tidak.ket)]] : []);
+      return kartuSelesai('w', 'Tercatat ' + esc(labelIzin(h.tidak.kode)) + ' oleh admin', 'Hari ini tidak perlu ' + esc(judulCk()) + '.', h.tidak.ket ? [['Keterangan', esc(h.tidak.ket)]] : []);
     }
     if (f === 'izin') {
-      return kartuSelesai('t', 'Laporan tidak masuk terkirim', '', [['Alasan', esc(labelIzin(h.tidak.kode))], ['Pukul', esc(h.tidak.jam) + tunda(h.tidak)], TUNGGU_VERIFIKASI]);
+      return kartuSelesai('t', 'Laporan tidak masuk terkirim', '', [['Alasan', esc(labelIzin(h.tidak.kode))], ['Pukul', esc(h.tidak.jam) + tunda(h.tidak)]].concat(tunggu));
     }
 
     const gpsStep = '<div id="ckGpsBox">' + gpsCkHtml() + luarHtml() + '</div>';
@@ -2867,8 +2879,8 @@
       if (bukaPulangCk() != null) body = masuk + '<div id="ckLuarBox">' + luarHtml() + '</div>' + keluarBtn;
       else {
         body = (cepat > 0 ? info('Belum jam pulang', 'Ceklok Pulang sekarang tercatat <b class="sebaris">pulang cepat ' + cepat + ' menit</b>.', 'far')
-            : lembur ? info('Tercatat lembur ' + durTeks(lembur), 'Tidak mengurangi nilai; bonus lembur setelah diverifikasi sistem. Batas pukul ' + jamTeks(batas) + '.')
-            : '<p class="ket-kecil">Bila lembur, Ceklok Pulang masih bisa sampai pukul ' + jamTeks(batas) + '.</p>') +
+            : lembur ? info('Tercatat lembur ' + durTeks(lembur), (c.unit ? '' : 'Tidak mengurangi nilai; bonus lembur setelah diverifikasi sistem. ') + 'Batas pukul ' + jamTeks(batas) + '.')
+            : c.pulang == null ? '' : '<p class="ket-kecil">Bila lembur, Ceklok Pulang masih bisa sampai pukul ' + jamTeks(batas) + '.</p>') +
           gpsStep + fotoStep + (lembur ? isianHtml('ckLembur', ck.lembur, 'Alasan lembur, wajib diisi', 200) : '') + noteStep +
           tombolKirim('ckKirim', 'ckPulang', lembur ? 'Kirim Ceklok Pulang (lembur)' : 'Kirim Ceklok Pulang', okLokasiCk()) +
           '<button class="tautan" data-a="ckModeKeluar">Ada tugas mendadak? Tinggalkan kantor</button>';
@@ -2877,13 +2889,13 @@
       kepala = kembaliHtml('ckModeKembali', 'Tinggalkan kantor', 'Masuk tercatat ' + esc(h.masuk.jam) + '. Setelah ini dikirim, Ceklok Pulang tidak diperlukan.') + antreHtml();
       body = '<h3 class="judul-isi">Jenis tugas atau kepentingan</h3>' + pilihanHtml('ckJenis', (c.tugasMendadak || JENIS_TUGAS).map((x) => [x, x]), ck.jenis) +
         '<h3 class="judul-isi">Keterangan, wajib diisi</h3>' + isianHtml('ckNote', ck.note, 'Misalnya pengawalan ke Pendopo') +
-        '<p class="ket-kecil">Dihitung lengkap setelah diverifikasi sistem.</p>' +
+        (c.unit ? '' : '<p class="ket-kecil">Dihitung lengkap setelah diverifikasi sistem.</p>') +
         '<button class="btn utama" data-a="ckKirimKeluar"' + (sending ? ' disabled' : '') + '>' + (sending ? 'Mengirim…' : 'Kirim dan tinggalkan kantor') + '</button>';
     } else if (f === 'tidak') {
       kepala = kembaliHtml('ckModeHadir', 'Tidak masuk', dateLabel() + '.') + antreHtml();
       body = '<h3 class="judul-isi">Pilih alasan</h3>' + pilihanHtml('ckAlasan', (c.izin || []).map((x) => [x.code, x.label]), ck.alasan) +
         '<h3 class="judul-isi">Keterangan, wajib diisi</h3>' + isianHtml('ckNote', ck.note, 'Misalnya demam, surat dokter menyusul') +
-        '<p class="ket-kecil">Laporan ini menunggu verifikasi sistem.</p>' +
+        (c.unit ? '' : '<p class="ket-kecil">Laporan ini menunggu verifikasi sistem.</p>') +
         '<button class="btn utama bahaya" data-a="ckKirimTidak"' + (sending ? ' disabled' : '') + '>' +
         (sending ? 'Mengirim…' : 'Kirim: tidak masuk' + (ck.alasan ? ', ' + esc(labelIzin(ck.alasan).toLowerCase()) : '')) + '</button>';
     }
@@ -2901,7 +2913,7 @@
       if (pakaiLokasi) {
         await lokasiBaru();
         pastikanLokasiBaru();
-        if (!okLokasiCk()) throw new Error(draft.lat == null ? 'Lokasi GPS belum didapat' : 'Anda di luar radius ' + c.radius + ' m dari kantor Satpas');
+        if (!okLokasiCk()) throw new Error(draft.lat == null ? 'Lokasi GPS belum didapat' : 'Anda di luar radius ' + c.radius + ' m dari ' + kantorCk());
       }
       const body = {
         pin, kode, action: 'ceklok', tahap, st: st || '', jenis: tahap === 'keluar' ? ck.jenis : '',
@@ -2941,7 +2953,7 @@
       }
       await buangAntre(body.idKirim);
       if (out.error) throw new Error(out.error);
-      if (out.jam === undefined) throw new Error('Code.gs belum diperbarui untuk Ceklok Satpas');
+      if (out.jam === undefined) throw new Error('Code.gs belum diperbarui untuk ' + judulCk());
       // hasil langsung dicatat di data HP: kartu selesai tampil tanpa menunggu muat ulang seluruh data
       const hi = data.ceklok.hariIni = Object.assign({}, data.ceklok.hariIni);
       if (ulangCk && (tahap === 'masuk' || tahap === 'tidak')) ['masuk', 'pulang', 'keluar', 'tidak'].forEach((k) => delete hi[k]);
@@ -2991,7 +3003,7 @@
     }
     if (a === 'ckAlasan') ck.alasan = el.dataset.v;
     if (a === 'ckMasuk' || a === 'ckPulang') {
-      if (!okLokasiCk()) return toast(draft.lat == null ? 'Lokasi GPS belum didapat' : 'Anda di luar radius ' + data.ceklok.radius + ' m dari kantor Satpas');
+      if (!okLokasiCk()) return toast(draft.lat == null ? 'Lokasi GPS belum didapat' : 'Anda di luar radius ' + data.ceklok.radius + ' m dari ' + kantorCk());
       if (draft.foto && serverNowMs() - draft.fotoMs > FOTO_MAKS_MENIT * 60000) {
         draft.foto = '';
         updateFoto();
@@ -3189,7 +3201,7 @@
     if (p) peringatkan(p);
     // di tab yang sama, kartu waktu sudah menampilkan hal ini; cukup tawarkan pengingat bila belum aktif
     if (p && !(p.mode === mode && pingAktif())) {
-      const tombolBuka = mode !== p.mode ? '<button class="btn" data-ping="' + p.mode + '">' + (p.mode === 'ceklok' ? 'Buka Ceklok Satpas' : 'Buka Lapor CW') + '</button>' : '';
+      const tombolBuka = mode !== p.mode ? '<button class="btn" data-ping="' + p.mode + '">' + (p.mode === 'ceklok' ? 'Buka ' + esc(judulCk()) : 'Buka Lapor CW') + '</button>' : '';
       const tombolAktif = !pingAktif() ? '<button class="btn" data-ping="aktif">Aktifkan pengingat</button>' : '';
       html = '<div class="gps far"><b>' + esc(p.judul) + '</b>' + esc(p.teks) +
         (tombolBuka || tombolAktif ? '<div class="actions">' + [tombolBuka, tombolAktif].filter(Boolean).join('') + '</div>' : '') + '</div>';

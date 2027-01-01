@@ -7,6 +7,7 @@
 //      - sudah login dengan jawaban error server (tahan gagal jaringan)
 //      - Anggota Satpas Polri (Lapor CW · Ceklok Satpas · Nilai Saya)
 //      - Anggota PHL Satpas (khusus Ceklok Satpas)
+//      - Anggota unit (Ceklok Samsat Banyuwangi)
 //      - Pengawas dalam mode gelap (Rekap Integritas · Pembinaan · Pantauan)
 //      - Admin (Rekap Admin, edit status, teks WhatsApp)
 //      - Antrean offline + migrasi localStorage -> IndexedDB ('cw-antre')
@@ -299,6 +300,27 @@ await uji('Anggota PHL Satpas (khusus Ceklok)', {
   aksi: async (page) => {
     await page.waitForSelector('#ceklokView:not([hidden])', { timeout: 5000 });
     if (await page.isVisible('#btnModeLapor')) return 'tab Lapor CW seharusnya tersembunyi untuk PHL';
+    return '';
+  }
+});
+
+// Skenario 4b: anggota unit (Samsat, Gakkum, Turjagwali): ceklok memakai nama unitnya, jam & titik belum diatur tetap jalan
+if (/function unitCk\(/.test(appJs)) await uji('Anggota unit (Ceklok Samsat Banyuwangi)', {
+  siapkan: () => { localStorage.setItem('cw_pin', '44444444'); },
+  jawab: (act) => {
+    if (act === 'jam') return { serverMs: Date.now(), jamTanda: Date.now() + '.0123456789abcdef01234567', now: 450 };
+    if (act === 'nilai') return NILAI_MOCK;
+    return Object.assign(dataDasar(), { role: 'anggota', me: null, nama: 'AIPTU CONTOH',
+      ceklok: Object.assign(ceklokMock('AIPTU CONTOH', 'AIPTU'), { unit: 'Samsat Banyuwangi', kantor: 'kantor Samsat Banyuwangi', pokja: 'BA CETAK STNK',
+        lat: null, lng: null, bebasLokasi: true, khusus: 'Titik kantor belum diatur', buka: 0, tutup: 1439, tutupLembur: 1439, masuk: null, pulang: null,
+        hariIni: { masuk: { jam: '07.20', selisih: 0 } } }) });
+  },
+  aksi: async (page) => {
+    await page.waitForSelector('#ceklokView:not([hidden])', { timeout: 5000 });
+    const menu = (await page.textContent('#btnModeCeklok')).trim(), isi = await page.textContent('#ceklokView');
+    if (menu !== 'Ceklok Samsat') return 'nama menu: ' + menu;
+    if (/Satpas/.test(isi)) return 'layar ceklok unit masih menyebut Satpas';
+    if (!isi.includes('Samsat Banyuwangi') || !isi.includes('Kirim Ceklok Pulang') && !isi.includes('Buka kamera')) return 'layar ceklok unit tidak lengkap: ' + isi.slice(0, 200);
     return '';
   }
 });

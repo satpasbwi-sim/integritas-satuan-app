@@ -3,7 +3,7 @@
 Diperbarui **1 Jan 2027**. Aturan kerja & peta berkas: `CLAUDE.md`. Riwayat rinci: `ARSIP-RIWAYAT.md` (cari kata kunci, jangan dibaca utuh).
 
 ## Keadaan sekarang
-- Server Apps Script **Versi 78**; isi `apps-script/` di laptop sama dengan yang terpasang (dibandingkan 31 Des 2026).
+- Server Apps Script **Versi 78**; isi `apps-script/` di laptop sudah lebih baru (lihat Ceklok unit).
 - Aplikasi **`cw-pagi-v80`** tayang di GitHub Pages dari cabang `main` (1 Jan 2027): desain baru, ditambah 8 perbaikan gangguan lapangan (README bagian 11), belum
   dicoba di HP anggota. NRP anggota sudah dihapus dari README dan berkas uji; masih ada di riwayat git lama.
 - Pemilik menyampaikan aplikasi **sementara tidak digunakan**. Data Desember yang kosong bukan kerusakan.
@@ -21,6 +21,14 @@ Diperbarui **1 Jan 2027**. Aturan kerja & peta berkas: `CLAUDE.md`. Riwayat rinc
 - Disetujui pemilik. Contoh gambar di Subframe: https://app.subframe.com/899216a01be6. Susunan menu: README "Susunan tampilan".
 - Aturan lapor, nilai, dan server tidak berubah. 15 pemeriksaan otomatis lolos; belum dicoba di HP atau akun sungguhan.
 - Bila bermasalah, kembalikan ke v79 (commit `fa8d765`) lewat Actions, langkahnya di README bagian rollback.
+
+## Ceklok unit Samsat, Gakkum, Turjagwali (siap, BELUM tayang)
+- Permintaan pemilik 1 Jan 2027. Aturan & sheet: README "Ceklok unit". Aplikasi `cw-pagi-v81` di cabang `claude/project-thread-j5jmw5`.
+- Server: `CeklokUnit.gs` baru; berubah `Code.gs`, `GantiBulan.gs`, `NilaiAplikasi.gs`, `Panduan.gs`. Sudah di `apps-script/` laptop,
+  **belum di-deploy** (Versi 78 masih terpasang). Berkas lama di `apps-script/cadangan-sebelum-ceklok-unit/`.
+- Sheet ANGGOTA UNIT (67 orang, nominatif Januari 2027) dan UNIT CEKLOK sudah dibuat di spreadsheet CW Pagi.
+- Urutan tayang: gabungkan cabang ke `main` dulu, lalu deploy server.
+- [ ] **Pemilik:** isi titik kantor dan jam tiap unit di UNIT CEKLOK; setujui penayangan; tentukan NRP yang menjadi resmi.
 
 ## Langkah berikutnya
 1. [ ] **Pemilik:** jalankan menu 📅 Ganti Bulan di spreadsheet CW Pagi, 1 Januari 2027 atau sesudahnya. Nilai Desember dihitung ulang

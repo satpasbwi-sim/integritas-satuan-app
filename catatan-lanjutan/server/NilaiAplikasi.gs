@@ -220,6 +220,7 @@ function riwayatSaya_(who) {
   };
   if (nama) baca(ensureLog_(ss), 'CW', function (r) { return normNama_(r[3]) === nama; });
   if (nrp && satpasAnggota_(nrp)) baca(ensureLogCeklok_(SpreadsheetApp.openById(SATPAS_SS_ID)), 'CEKLOK', function (r) { return normIdSatpas_(r[2]) === nrp; });
+  else if (nrp && typeof unitAnggota_ === 'function' && unitAnggota_(nrp)) baca(ss.getSheetByName(SHEET_LOG_UNIT), 'CEKLOK', function (r) { return normIdSatpas_(r[2]) === nrp; });
   out.sort(function (a, b) { return b.ms - a.ms; });
   return { hari: RIWAYAT_HARI, baris: out.slice(0, 60) };
 }

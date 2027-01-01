@@ -46,6 +46,7 @@ Tidak ada lagi PIN bersama. NRP yang tidak terdaftar ditolak ("NRP tidak terdaft
 | --- | --- |
 | Anggota Polri Satpas (PANGKAT bukan PHL di sheet Data) | **Lapor CW** + **Ceklok Satpas** |
 | PHL Satpas (PANGKAT `PHL`, nomor pendek mis. 23) | **Ceklok Satpas** saja |
+| Anggota Samsat, Gakkum, Turjagwali (sheet ANGGOTA UNIT) | **Lapor CW** + **Ceklok** unitnya, mis. Ceklok Samsat |
 | Selain itu (hanya di sheet ANGGOTA) | **Lapor CW** saja |
 
 Menambah/mengurangi anggota Satpas atau PHL cukup di sheet Data (berlaku ±10 menit kemudian).
@@ -364,6 +365,22 @@ Satpas yang tidak ada di plotting CW Pagi tetap bisa masuk dengan NRP dan langsu
   - **LIBUR SATPAS**: isi tanggal libur nasional / cuti bersama. Hari itu ceklok tidak wajib.
 - Jam, radius, dan titik kantor diubah di `CEKLOK` dan `JAM_SATPAS` (Kode.gs). Selama `UJI_COBA = true`, jam,
   hari libur, radius, dan foto belum diwajibkan.
+
+## Ceklok unit: Samsat, Gakkum, Turjagwali (CeklokUnit.gs)
+
+Saat login, NRP dicocokkan dengan sheet **ANGGOTA UNIT** (spreadsheet CW Pagi). Anggota Samsat Banyuwangi, Samsat Benculuk,
+Gakkum, dan Turjagwali melihat ceklok milik unitnya, dengan langkah yang sama seperti Ceklok Satpas. Anggota yang tidak ada di
+plotting CW Pagi tetap bisa masuk dan langsung diarahkan ke ceklok. Anggota Satpas tetap memakai Ceklok Satpas.
+
+- **ANGGOTA UNIT:** NO, NAMA, PANGKAT, NRP, UNIT, JABATAN, TITIK KHUSUS. Mutasi cukup diubah di sini. TITIK KHUSUS boleh kosong;
+  isi `lat, lng` bila bertugas di pos lain, atau `BEBAS` bila berpindah-pindah (misalnya Samsat keliling).
+- **UNIT CEKLOK:** titik kantor, radius, dan jam per unit. Jam ditulis `08:00-15:00`, atau `LIBUR`. Ceklok Masuk dibuka 60 menit
+  sebelum jam masuk. Jam kosong = ceklok bebas jam. Titik kosong = boleh ceklok di mana saja, lokasi tetap dicatat.
+  LIBUR NASIONAL `YA` = ikut tanggal di LIBUR SATPAS, `TIDAK` = tetap ceklok.
+- Perubahan kedua sheet berlaku ±10 menit kemudian, tanpa deploy.
+- Hasilnya di sheet **LOG CEKLOK UNIT**. Belum ikut penilaian, Pantauan, PERSETUJUAN, pemantauan luar radius, dan reset ±19.00.
+- Selama NRP belum ada di `NRP_RESMI`, anggota masih uji coba: jam, radius, dan foto belum diwajibkan.
+- Belum mendukung dinas yang melewati tengah malam.
 
 ## Penilaian integritas anggota Satpas
 
