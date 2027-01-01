@@ -46,6 +46,7 @@ Tidak ada lagi PIN bersama. NRP yang tidak terdaftar ditolak ("NRP tidak terdaft
 | --- | --- |
 | Anggota Polri Satpas (PANGKAT bukan PHL di sheet Data) | **Lapor CW** + **Ceklok Satpas** |
 | PHL Satpas (PANGKAT `PHL`, nomor pendek mis. 23) | **Ceklok Satpas** saja |
+| Anggota Samsat, Gakkum, Turjagwali (sheet ANGGOTA UNIT) | **Lapor CW** + **Ceklok** unitnya, mis. Ceklok Samsat |
 | Selain itu (hanya di sheet ANGGOTA) | **Lapor CW** saja |
 
 Menambah/mengurangi anggota Satpas atau PHL cukup di sheet Data (berlaku ±10 menit kemudian).
@@ -364,6 +365,29 @@ Satpas yang tidak ada di plotting CW Pagi tetap bisa masuk dengan NRP dan langsu
   - **LIBUR SATPAS**: isi tanggal libur nasional / cuti bersama. Hari itu ceklok tidak wajib.
 - Jam, radius, dan titik kantor diubah di `CEKLOK` dan `JAM_SATPAS` (Kode.gs). Selama `UJI_COBA = true`, jam,
   hari libur, radius, dan foto belum diwajibkan.
+
+## Ceklok unit: Samsat, Gakkum, Turjagwali (CeklokUnit.gs)
+
+Saat login, NRP dicocokkan dengan sheet **ANGGOTA UNIT** (spreadsheet CW Pagi). Anggota Samsat Banyuwangi, Samsat Benculuk,
+Gakkum, dan Turjagwali melihat ceklok milik unitnya, dengan langkah yang sama seperti Ceklok Satpas. Anggota yang tidak ada di
+plotting CW Pagi tetap bisa masuk dan langsung diarahkan ke ceklok. Anggota Satpas tetap memakai Ceklok Satpas.
+
+- **ANGGOTA UNIT:** NO, NAMA, PANGKAT, NRP, UNIT, JABATAN, TITIK KHUSUS. Mutasi cukup diubah di sini. TITIK KHUSUS boleh kosong;
+  isi `lat, lng` bila bertugas di pos lain, atau `BEBAS` bila berpindah-pindah (misalnya Samsat keliling).
+- **UNIT CEKLOK:** titik kantor, radius, dan jam per unit. Jam ditulis `08:00-15:00`, atau `LIBUR`. Ceklok Masuk dibuka 60 menit
+  sebelum jam masuk. Jam kosong = ceklok bebas jam. Titik kosong = boleh ceklok di mana saja, lokasi tetap dicatat.
+  LIBUR NASIONAL `YA` = ikut tanggal di LIBUR SATPAS, `TIDAK` = tetap ceklok.
+- Perubahan kedua sheet berlaku ±10 menit kemudian, tanpa deploy.
+- Hasilnya di sheet **LOG CEKLOK UNIT**. Belum ikut penilaian, Pantauan, PERSETUJUAN, pemantauan luar radius, dan reset ±19.00.
+- Selama NRP belum ada di `NRP_RESMI`, anggota masih uji coba: jam, radius, dan foto belum diwajibkan.
+- **Jadwal piket:** Gakkum mengikuti Jadwal Piket Laka, Turjagwali mengikuti Piket BM dan Patwal. Yang piket, cadangan, atau
+  stand by tetap ceklok di hari Minggu dan tanggal merah; yang lepas dinas tidak perlu. Anggota yang tidak ada di jadwal
+  mengikuti jam unit, dan Minggu libur. Bila jadwal tidak terbaca, ceklok dibiarkan terbuka.
+- **Tempat ceklok Piket BM:** posnya hari itu. Titiknya di baris `Pos Karangente` dan `Pos Ketapang` sheet UNIT CEKLOK; bila kosong,
+  boleh ceklok di mana saja dan lokasi tetap dicatat.
+- **Jam piket** (`JAM_PIKET_UNIT`): BM siang 07.00–19.00, BM malam 19.00–07.00, Laka 24 jam sejak jam masuk unit. Lainnya memakai
+  jam unit; di hari Minggu dan tanggal merah bebas jam.
+- **Piket lewat tengah malam:** Ceklok Pulang keesokan harinya dicatat pada tanggal masuknya, paling lambat 4 jam sesudah jam pulang.
 
 ## Penilaian integritas anggota Satpas
 
