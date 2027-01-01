@@ -383,6 +383,8 @@ plotting CW Pagi tetap bisa masuk dan langsung diarahkan ke ceklok. Anggota Satp
 - **Jadwal piket:** Gakkum mengikuti Jadwal Piket Laka, Turjagwali mengikuti Piket BM dan Patwal. Yang piket, cadangan, atau
   stand by tetap ceklok di hari Minggu dan tanggal merah; yang lepas dinas tidak perlu. Anggota yang tidak ada di jadwal
   mengikuti jam unit, dan Minggu libur. Bila jadwal tidak terbaca, ceklok dibiarkan terbuka.
+- **Tempat ceklok Piket BM:** posnya hari itu. Titiknya di baris `Pos Karangente` dan `Pos Ketapang` sheet UNIT CEKLOK; bila kosong,
+  boleh ceklok di mana saja dan lokasi tetap dicatat.
 - **Jam piket** (`JAM_PIKET_UNIT`): BM siang 07.00–19.00, BM malam 19.00–07.00, Laka 24 jam sejak jam masuk unit. Lainnya memakai
   jam unit; di hari Minggu dan tanggal merah bebas jam.
 - **Piket lewat tengah malam:** Ceklok Pulang keesokan harinya dicatat pada tanggal masuknya, paling lambat 4 jam sesudah jam pulang.

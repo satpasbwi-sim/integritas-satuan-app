@@ -4,7 +4,7 @@ Diperbarui **1 Jan 2027**. Aturan kerja & peta berkas: `CLAUDE.md`. Riwayat rinc
 
 ## Keadaan sekarang
 - Server Apps Script **Versi 78**; isi `apps-script/` di laptop sudah lebih baru (lihat Ceklok unit).
-- Aplikasi **`cw-pagi-v80`** tayang di GitHub Pages dari cabang `main` (1 Jan 2027): desain baru, ditambah 8 perbaikan gangguan lapangan (README bagian 11), belum
+- Aplikasi **`cw-pagi-v81`** tayang di GitHub Pages dari cabang `main` (1 Jan 2027): desain baru dan ceklok unit, ditambah 8 perbaikan gangguan lapangan (README bagian 11), belum
   dicoba di HP anggota. NRP anggota sudah dihapus dari README dan berkas uji; masih ada di riwayat git lama.
 - Pemilik menyampaikan aplikasi **sementara tidak digunakan**. Data Desember yang kosong bukan kerusakan.
 - `UJI_COBA = true`: hanya anggota di `NRP_RESMI` (ModeResmi.gs) yang resmi sejak 26 Okt 2026; data anggota lain direset ±19.00.
@@ -22,15 +22,16 @@ Diperbarui **1 Jan 2027**. Aturan kerja & peta berkas: `CLAUDE.md`. Riwayat rinc
 - Aturan lapor, nilai, dan server tidak berubah. 15 pemeriksaan otomatis lolos; belum dicoba di HP atau akun sungguhan.
 - Bila bermasalah, kembalikan ke v79 (commit `fa8d765`) lewat Actions, langkahnya di README bagian rollback.
 
-## Ceklok unit Samsat, Gakkum, Turjagwali (siap, BELUM tayang)
-- Permintaan pemilik 1 Jan 2027. Aturan & sheet: README "Ceklok unit". Aplikasi `cw-pagi-v81` di cabang `claude/project-thread-j5jmw5`.
+## Ceklok unit Samsat, Gakkum, Turjagwali (aplikasi v81; server menunggu deploy)
+- Permintaan pemilik 1 Jan 2027. Aturan & sheet: README "Ceklok unit". Penayangan disetujui pemilik.
 - Server: `CeklokUnit.gs` baru; berubah `Code.gs`, `GantiBulan.gs`, `NilaiAplikasi.gs`, `Panduan.gs`. Sudah di `apps-script/` laptop,
   **belum di-deploy** (Versi 78 masih terpasang). Berkas lama di `apps-script/cadangan-sebelum-ceklok-unit/`.
 - Sheet ANGGOTA UNIT (67 orang, nominatif Januari 2027) dan UNIT CEKLOK sudah dibuat di spreadsheet CW Pagi.
-- Urutan tayang: gabungkan cabang ke `main` dulu, lalu deploy server.
-- Titik & jam sudah diisi pemilik. Gakkum/Turjagwali mengikuti jadwal piket yang sudah ada, juga di tanggal merah (permintaan pemilik).
-- [ ] **Pemilik:** setujui penayangan; tentukan NRP yang menjadi resmi; lokasi ceklok piket BM (kantor atau pos); lama piket Patwal;
-  lengkapi jadwal Patwal (4 anggota Patwal di ANGGOTA UNIT belum ada di tabel PERSONIL).
+- Titik & jam sudah diisi pemilik. Gakkum/Turjagwali mengikuti jadwal piket yang sudah ada, juga di tanggal merah. Piket Laka 1x24 jam.
+- Piket BM ceklok di posnya; Patwal menurut jadwal yang ada, jamnya jam unit.
+- Semua anggota unit masih uji coba. Ceklok unit belum dinilai dan belum tampil di Pantauan. Belum dicoba di HP sungguhan.
+- [ ] **Pemilik:** isi titik baris Pos Karangente dan Pos Ketapang di UNIT CEKLOK (selama kosong, BM bebas lokasi); tentukan NRP yang
+  menjadi resmi; lengkapi jadwal Patwal (4 anggota Patwal di ANGGOTA UNIT belum ada di tabel PERSONIL).
 
 ## Langkah berikutnya
 1. [ ] **Pemilik:** jalankan menu 📅 Ganti Bulan di spreadsheet CW Pagi, 1 Januari 2027 atau sesudahnya. Nilai Desember dihitung ulang
