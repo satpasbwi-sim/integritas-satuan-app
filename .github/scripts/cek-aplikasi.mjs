@@ -325,6 +325,27 @@ if (/function unitCk\(/.test(appJs)) await uji('Anggota unit (Ceklok Samsat Bany
   }
 });
 
+// Skenario 4c: piket malam (19.00-07.00): jam pulang besok tampil 07.00, paginya Ceklok Pulang terbuka
+for (const [ket, now, jam] of [['malam', 1200, { buka: 1080, masuk: 1140, pulang: 1860, tutup: 1439, tutupLembur: 2100 }], ['paginya', 410, { buka: -1440, masuk: null, pulang: 420, tutup: -1, tutupLembur: 660 }]]) {
+  if (/function unitCk\(/.test(appJs)) await uji('Piket malam Turjagwali, ' + ket, {
+    siapkan: () => { localStorage.setItem('cw_pin', '44444444'); },
+    jawab: (act) => {
+      if (act === 'jam') return { serverMs: Date.now(), jamTanda: Date.now() + '.0123456789abcdef01234567', now };
+      if (act === 'nilai') return NILAI_MOCK;
+      return Object.assign(dataDasar(), { now, bebasWaktu: false, role: 'anggota', me: null, nama: 'AIPTU CONTOH',
+        ceklok: Object.assign(ceklokMock('AIPTU CONTOH', 'AIPTU'), { unit: 'Turjagwali', kantor: 'kantor Turjagwali', pokja: 'BM · Piket Malam' }, jam,
+          { hariIni: { masuk: { jam: '18.55', selisih: 0 } } }) });
+    },
+    aksi: async (page) => {
+      await page.waitForSelector('#ceklokView:not([hidden])', { timeout: 5000 });
+      const isi = await page.textContent('#ceklokView');
+      if (/3[01]\.\d\d|-\d/.test(isi) || !isi.includes('Mulai 07.00')) return 'jam pulang salah: ' + isi.slice(0, 300);
+      if (ket === 'paginya' && !isi.includes('Foto belum ada')) return 'Ceklok Pulang belum terbuka: ' + isi.slice(0, 300);
+      return '';
+    }
+  });
+}
+
 // Skenario 5: Pengawas (Rekap Integritas · Pembinaan · Pantauan) dalam Mode Gelap + layar desktop
 await uji('Pengawas Mode Gelap (Rekap Integritas, Pembinaan, Pantauan)', {
   ctxOpsi: { colorScheme: 'dark', viewport: { width: 1024, height: 800 } },

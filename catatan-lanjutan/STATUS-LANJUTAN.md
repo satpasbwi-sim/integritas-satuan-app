@@ -28,7 +28,9 @@ Diperbarui **1 Jan 2027**. Aturan kerja & peta berkas: `CLAUDE.md`. Riwayat rinc
   **belum di-deploy** (Versi 78 masih terpasang). Berkas lama di `apps-script/cadangan-sebelum-ceklok-unit/`.
 - Sheet ANGGOTA UNIT (67 orang, nominatif Januari 2027) dan UNIT CEKLOK sudah dibuat di spreadsheet CW Pagi.
 - Urutan tayang: gabungkan cabang ke `main` dulu, lalu deploy server.
-- [ ] **Pemilik:** isi titik kantor dan jam tiap unit di UNIT CEKLOK; setujui penayangan; tentukan NRP yang menjadi resmi.
+- Titik & jam sudah diisi pemilik. Gakkum/Turjagwali mengikuti jadwal piket yang sudah ada, juga di tanggal merah (permintaan pemilik).
+- [ ] **Pemilik:** setujui penayangan; tentukan NRP yang menjadi resmi; lokasi ceklok piket BM (kantor atau pos); lama piket Patwal;
+  lengkapi jadwal Patwal (4 anggota Patwal di ANGGOTA UNIT belum ada di tabel PERSONIL).
 
 ## Langkah berikutnya
 1. [ ] **Pemilik:** jalankan menu 📅 Ganti Bulan di spreadsheet CW Pagi, 1 Januari 2027 atau sesudahnya. Nilai Desember dihitung ulang

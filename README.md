@@ -380,7 +380,12 @@ plotting CW Pagi tetap bisa masuk dan langsung diarahkan ke ceklok. Anggota Satp
 - Perubahan kedua sheet berlaku ±10 menit kemudian, tanpa deploy.
 - Hasilnya di sheet **LOG CEKLOK UNIT**. Belum ikut penilaian, Pantauan, PERSETUJUAN, pemantauan luar radius, dan reset ±19.00.
 - Selama NRP belum ada di `NRP_RESMI`, anggota masih uji coba: jam, radius, dan foto belum diwajibkan.
-- Belum mendukung dinas yang melewati tengah malam.
+- **Jadwal piket:** Gakkum mengikuti Jadwal Piket Laka, Turjagwali mengikuti Piket BM dan Patwal. Yang piket, cadangan, atau
+  stand by tetap ceklok di hari Minggu dan tanggal merah; yang lepas dinas tidak perlu. Anggota yang tidak ada di jadwal
+  mengikuti jam unit, dan Minggu libur. Bila jadwal tidak terbaca, ceklok dibiarkan terbuka.
+- **Jam piket** (`JAM_PIKET_UNIT`): BM siang 07.00–19.00, BM malam 19.00–07.00, Laka 24 jam sejak jam masuk unit. Lainnya memakai
+  jam unit; di hari Minggu dan tanggal merah bebas jam.
+- **Piket lewat tengah malam:** Ceklok Pulang keesokan harinya dicatat pada tanggal masuknya, paling lambat 4 jam sesudah jam pulang.
 
 ## Penilaian integritas anggota Satpas
 
